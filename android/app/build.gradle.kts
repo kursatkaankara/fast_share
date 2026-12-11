@@ -31,6 +31,11 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersion
+        ndk {
+            // Only the ABIs the Go engine is built for (gomobile bind
+            // targets); other ABIs would install but fail to load it.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     signingConfigs {
