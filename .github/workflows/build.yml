@@ -15,6 +15,43 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  meta:
+    name: Sürüm bilgisi
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          BASE="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # Tag push: publish exactly this tag.
+            V="${GITHUB_REF_NAME#v}"; TAG="$GITHUB_REF_NAME"; REL=true
+          elif [[ "$GITHUB_EVENT_NAME" != "pull_request" && "$GITHUB_REF_NAME" == "$DEFAULT_BRANCH" ]]; then
+            # Default branch: publish v<VERSION> once, when it is not released yet.
+            V="$BASE"; TAG="v$BASE"
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" >/dev/null 2>&1; then
+              REL=false
+              echo "$TAG zaten yayınlanmış; yeni sürüm için VERSION dosyasını artırın."
+            else
+              REL=true
+            fi
+          else
+            V="$BASE-${GITHUB_SHA::7}"; TAG=""; REL=false
+          fi
+          echo "Sürüm: $V  etiket: ${TAG:--}  yayınla: $REL"
+          {
+            echo "version=$V"
+            echo "tag=$TAG"
+            echo "release=$REL"
+          } >> "$GITHUB_OUTPUT"
+
   test:
     name: Testler (${{ matrix.os }})
     strategy:
@@ -64,16 +101,15 @@ jobs:
 
   desktop:
     name: Masaüstü (Windows, Linux)
+    needs: meta
+    env:
+      V: ${{ needs.meta.outputs.version }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Sürüm
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)-${GITHUB_SHA::7}"; fi
-          echo "V=$V" >> "$GITHUB_ENV"
       - name: Windows kaynakları (simge, manifest)
         run: go run ./packaging/winres -version "$V" -out desktop
       - name: Derle
@@ -96,16 +132,15 @@ jobs:
 
   macos:
     name: Masaüstü (macOS)
+    needs: meta
+    env:
+      V: ${{ needs.meta.outputs.version }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Sürüm
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)-${GITHUB_SHA::7}"; fi
-          echo "V=$V" >> "$GITHUB_ENV"
       - name: Derle (Apple Silicon + Intel)
         env:
           CGO_ENABLED: "0"
@@ -146,6 +181,9 @@ jobs:
 
   android:
     name: Android
+    needs: meta
+    env:
+      V: ${{ needs.meta.outputs.version }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -157,10 +195,6 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Sürüm
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)-${GITHUB_SHA::7}"; fi
-          echo "V=$V" >> "$GITHUB_ENV"
       - name: gomobile
         run: |
           go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
@@ -211,8 +245,8 @@ jobs:
 
   release:
     name: Sürüm yayınla
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, desktop, macos, android]
+    if: needs.meta.outputs.release == 'true'
+    needs: [meta, test, desktop, macos, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -223,7 +257,7 @@ jobs:
           path: artifacts
       - name: USB paketi ve dosyalar
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          V="${{ needs.meta.outputs.version }}"
           mkdir -p release usb/FastShare/bin
           U=usb/FastShare
           cp artifacts/desktop/FastShare.exe "$U/FastShare.exe"
@@ -245,7 +279,9 @@ jobs:
           sed -e "s/__VERSION__/$V/g" -e "s#__REPO_URL__#$GITHUB_SERVER_URL/$GITHUB_REPOSITORY#g" packaging/release-notes.md > release-notes.md
       - uses: softprops/action-gh-release@v2
         with:
-          name: FastShare ${{ github.ref_name }}
+          tag_name: ${{ needs.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: FastShare ${{ needs.meta.outputs.tag }}
           body_path: release-notes.md
           files: release/*
           fail_on_unmatched_files: true

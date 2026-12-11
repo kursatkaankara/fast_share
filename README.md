@@ -118,7 +118,7 @@ gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi 24 \
 cd android && ./gradlew assembleRelease
 ```
 
-Yeni sürüm yayınlamak: `VERSION` dosyasını güncelleyip `v1.2.3` biçiminde bir etiket gönderin. GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)) testleri çalıştırır; Windows, macOS, Linux ve Android sürümlerini derler; USB paketini hazırlayıp Releases'e yükler.
+Yeni sürüm yayınlamak: `VERSION` dosyasındaki sürümü artırıp (ör. `1.0.1`) varsayılan dala gönderin; ya da `v1.0.1` biçiminde bir etiket gönderin. GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)) testleri Windows, macOS ve Linux'ta çalıştırır; tüm sürümleri derler; o sürüm henüz yayınlanmamışsa etiketi ve Releases sayfasını kendisi oluşturup APK'yı ve USB paketini yükler.
 
 ### Proje yapısı
 
