@@ -78,7 +78,20 @@ Sorun giderme
   Zip'i Windows ya da Linux'ta indirip USB'ye açarsanız Mac'te bu uyarı
   genellikle hiç çıkmaz.
 
-  İlk açılışta "yerel ağdaki aygıtları bulma" izni sorulursa izin verin.
+  İlk bağlantı denemesinde macOS "yerel ağdaki aygıtları bulma" izni
+  sorar; mutlaka "İzin Ver" deyin (pencere tarayıcının arkasında kalabilir).
+  İzin verilmezse aynı ağdaki cihazlar birbirini bulamaz. Sonradan açmak
+  için: Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ > FastShare'i
+  açın, ardından FastShare'i kapatıp yeniden açın.
+
+* Cihazlar aynı ağda ama bağlanmıyorsa ("aynı ağda görünüyor" ya da
+  "İnternette bir cihaz bulundu" yazıp bekliyorsa):
+  - Mac'te yukarıdaki Yerel Ağ iznini kontrol edin.
+  - İki cihazın da aynı Wi-Fi'a bağlı olduğundan emin olun. Misafir ağları
+    ve bazı kurum/otel ağları cihazların birbirini görmesini engeller.
+  - VPN açıksa kapatın.
+  - Windows'ta güvenlik duvarının "Özel ağlar" için izin verdiğini
+    kontrol edin.
 
 * Linux'ta açılmıyorsa terminalden "sh FastShare-Linux.sh" ile çalıştırın.
   USB bellek çalıştırma iznine kapalıysa betik programı geçici bir klasöre

@@ -474,6 +474,11 @@ type search struct {
 	found  atomic.Int32
 	// failures counts authentication attempts with a wrong code.
 	failures atomic.Int32
+	// sameNet is set when the DHT shows the peer behind our own public
+	// address, i.e. on the same network (or the same carrier NAT).
+	sameNet atomic.Bool
+	// wantSweep asks the LAN loop for a subnet sweep right away.
+	wantSweep atomic.Bool
 
 	mu       sync.Mutex
 	inflight map[string]time.Time
@@ -880,13 +885,27 @@ func (s *search) dhtLoop(v6 bool) {
 		if s.ctx.Err() != nil {
 			return
 		}
+		sameNAT := false
 		for _, own := range d.ExternalAddrs() {
 			if own == p {
 				return
 			}
+			if own.Addr() == p.Addr() {
+				sameNAT = true
+			}
 		}
-		if s.found.Add(1) == 1 {
+		first := s.found.Add(1) == 1
+		if sameNAT && !s.sameNet.Swap(true) {
+			// The peer has our public address, so it is behind the same
+			// router. Reaching it through that address needs NAT
+			// hairpinning, which most home routers lack: the connection has
+			// to be made on the local network.
+			s.wantSweep.Store(true)
+			n.setDetail(s, "Diğer cihaz aynı ağda görünüyor, yerel ağ üzerinden bağlanılıyor…")
+			go s.hint(15*time.Second, sameNetworkHelp)
+		} else if first && !s.sameNet.Load() {
 			n.setDetail(s, "İnternette bir cihaz bulundu, bağlanılıyor…")
+			go s.hint(30*time.Second, internetHelp)
 		}
 		n.dialQUIC(s, p)
 	}
@@ -920,6 +939,26 @@ func (s *search) dhtLoop(v6 bool) {
 			}
 		}
 	}
+}
+
+const sameNetworkHelp = "Diğer cihaz aynı ağda görünüyor ancak ona yerel ağ üzerinden ulaşılamıyor. " +
+	"Mac kullanıyorsanız Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ bölümünde FastShare'i açıp programı yeniden başlatın. " +
+	"İki cihazın da aynı Wi-Fi'a bağlı olduğundan (misafir ağı değil) ve VPN'in kapalı olduğundan emin olun."
+
+const internetHelp = "Diğer cihaz internette bulundu ancak doğrudan bağlantı kurulamıyor; ağlardan biri (ör. bazı mobil operatörler, kurum ağları) buna izin vermiyor olabilir. " +
+	"Cihazları aynı Wi-Fi'a bağlamayı ya da telefonun erişim noktasını kullanmayı deneyin."
+
+// hint shows help on the searching screen if no connection was made within
+// d. An internet hint is skipped once the peer turned out to be on the same
+// network.
+func (s *search) hint(d time.Duration, msg string) {
+	if !s.sleep(d) {
+		return
+	}
+	if msg == internetHelp && s.sameNet.Load() {
+		return
+	}
+	s.n.setDetail(s, msg)
 }
 
 // ---- helpers ---------------------------------------------------------------

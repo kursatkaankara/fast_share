@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"net"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/ipv4"
@@ -21,6 +24,10 @@ import (
 // other over TCP; whichever authenticated connection the arbiter accepts
 // first is used. Replies by unicast make discovery work even when a desktop
 // firewall blocks inbound broadcasts (stateful firewalls allow the reply).
+//
+// Many Wi-Fi access points and phones drop broadcasts and multicasts
+// between wireless clients, so from time to time the datagram is also sent
+// by unicast to every address of the local subnet ("sweep").
 
 const (
 	lanMagic    = "FSL1"
@@ -97,14 +104,74 @@ func (l *lanDiscovery) packet(typ byte, tag [16]byte) []byte {
 	return b
 }
 
-// announce sends one round of discovery datagrams.
-func (l *lanDiscovery) announce(s *search) {
+// sendStats counts the results of the datagrams of one announce round.
+type sendStats struct {
+	ok     int // sent
+	denied int // refused by the system ("no route to host", "not permitted")
+}
+
+func (st *sendStats) add(err error) {
+	switch {
+	case err == nil:
+		st.ok++
+	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.EPERM):
+		st.denied++
+	}
+}
+
+// maxSweep bounds the number of addresses of one sweep.
+const maxSweep = 1024
+
+// sweepTargets returns the host addresses of the private IPv4 subnets in
+// prefixes (except own addresses). Subnets larger than a /24 are reduced to
+// the /24 around the own address.
+func sweepTargets(prefixes []netip.Prefix, port uint16) []netip.AddrPort {
+	own := map[netip.Addr]bool{}
+	for _, p := range prefixes {
+		own[p.Addr()] = true
+	}
+	seen := map[netip.Addr]bool{}
+	var out []netip.AddrPort
+	for _, p := range prefixes {
+		a := p.Addr()
+		if !a.Is4() || !a.IsPrivate() || p.Bits() > 30 || p.Bits() < 8 {
+			continue
+		}
+		if p.Bits() < 24 {
+			p = netip.PrefixFrom(a, 24)
+		}
+		p = p.Masked()
+		b := p.Addr().As4()
+		first := binary.BigEndian.Uint32(b[:])
+		last := first | uint32(0xffffffff)>>p.Bits()
+		for v := first + 1; v < last; v++ { // skip network and broadcast
+			var h [4]byte
+			binary.BigEndian.PutUint32(h[:], v)
+			ip := netip.AddrFrom4(h)
+			if own[ip] || seen[ip] {
+				continue
+			}
+			if len(out) >= maxSweep {
+				return out
+			}
+			seen[ip] = true
+			out = append(out, netip.AddrPortFrom(ip, port))
+		}
+	}
+	return out
+}
+
+// announce sends one round of discovery datagrams; with sweep also by
+// unicast to the addresses of the local subnets.
+func (l *lanDiscovery) announce(s *search, sweep bool) sendStats {
+	var st sendStats
 	pkt := l.packet(lanAnnounce, s.keys.lanTag)
 	port := uint16(l.port)
 	targets := map[netip.AddrPort]bool{
 		netip.AddrPortFrom(netip.AddrFrom4([4]byte{255, 255, 255, 255}), port): true,
 	}
-	for _, p := range l.n.localPrefixes() {
+	prefixes := l.n.localPrefixes()
+	for _, p := range prefixes {
 		if !p.Addr().Is4() || p.Addr().IsLoopback() || p.Bits() >= 31 || p.Bits() < 8 {
 			continue
 		}
@@ -123,7 +190,15 @@ func (l *lanDiscovery) announce(s *search) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for t := range targets {
-		_, _ = l.send.WriteToUDPAddrPort(pkt, t)
+		_, err := l.send.WriteToUDPAddrPort(pkt, t)
+		st.add(err)
+	}
+	if sweep {
+		for _, t := range sweepTargets(prefixes, port) {
+			if !targets[t] {
+				_, _ = l.send.WriteToUDPAddrPort(pkt, t)
+			}
+		}
 	}
 	// Multicast on every interface (some networks filter broadcasts).
 	group := &net.UDPAddr{IP: lanMulticast.AsSlice(), Port: l.port}
@@ -135,15 +210,19 @@ func (l *lanDiscovery) announce(s *search) {
 				continue
 			}
 			if l.mcSend.SetMulticastInterface(&ifc) == nil {
-				if _, err := l.mcSend.WriteTo(pkt, nil, group); err == nil {
+				_, err := l.mcSend.WriteTo(pkt, nil, group)
+				st.add(err)
+				if err == nil {
 					sent = true
 				}
 			}
 		}
 	}
 	if !sent {
-		_, _ = l.send.WriteToUDP(pkt, group)
+		_, err := l.send.WriteToUDP(pkt, group)
+		st.add(err)
 	}
+	return st
 }
 
 func (l *lanDiscovery) readLoop(c *net.UDPConn) {
@@ -188,8 +267,28 @@ func (l *lanDiscovery) handle(pkt []byte, from netip.AddrPort) {
 
 func (s *search) lanLoop() {
 	start := time.Now()
+	nextSweep := start.Add(2 * time.Second)
+	deniedRounds := 0
 	for s.ctx.Err() == nil {
-		s.n.lan.announce(s)
+		now := time.Now()
+		sweep := s.wantSweep.Swap(false) || !now.Before(nextSweep)
+		if sweep {
+			if now.Sub(start) < 2*time.Minute {
+				nextSweep = now.Add(10 * time.Second)
+			} else {
+				nextSweep = now.Add(30 * time.Second)
+			}
+		}
+		// The sweep's own errors are not counted (unicast to addresses
+		// without a device may fail), only broadcasts and multicasts.
+		st := s.n.lan.announce(s, sweep)
+		if st.ok == 0 && st.denied > 0 {
+			if deniedRounds++; deniedRounds == 3 {
+				s.n.localNetworkDenied(s)
+			}
+		} else {
+			deniedRounds = 0
+		}
 		d := 700 * time.Millisecond
 		switch el := time.Since(start); {
 		case el > 2*time.Minute:
@@ -202,3 +301,18 @@ func (s *search) lanLoop() {
 		}
 	}
 }
+
+// localNetworkDenied is called when the system refuses every discovery
+// datagram. On macOS 15 and later this means that the app has no "Local
+// Network" permission (Privacy & Security), which blocks the local network
+// entirely while the Internet still works.
+func (n *Node) localNetworkDenied(s *search) {
+	n.logf("lan: the system refuses local network datagrams")
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	n.notice("error", "macOS, FastShare'in yerel ağa erişmesine izin vermiyor.")
+	n.setDetail(s, macLocalNetworkHelp)
+}
+
+const macLocalNetworkHelp = "macOS yerel ağ erişimini engelliyor: Sistem Ayarları → Gizlilik ve Güvenlik → Yerel Ağ bölümünde FastShare'i açın, ardından FastShare'i kapatıp yeniden açın."

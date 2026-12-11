@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -282,6 +284,26 @@ func TestInternetConnectViaDHT(t *testing.T) {
 	if _, ok := b.n.currentSession().raw.(*quicRaw); !ok {
 		t.Fatal("expected a QUIC connection")
 	}
+	// Both test nodes have the same address (127.0.0.1), like two devices
+	// behind one router: they must be reported as being on the same network,
+	// not "on the Internet".
+	// Only the node that found the other one through the DHT reports it.
+	sameNet := func(p *testPeer) bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, e := range p.evs {
+			if e.Type == "state" && strings.Contains(e.State.Detail, "aynı ağda") {
+				return true
+			}
+			if e.Type == "state" && strings.Contains(e.State.Detail, "İnternette bir cihaz") {
+				t.Errorf("%s: peer behind the same address reported as on the Internet", e.State.DeviceName)
+			}
+		}
+		return false
+	}
+	if !sameNet(a) && !sameNet(b) {
+		t.Fatal("same network not detected")
+	}
 	exerciseSession(t, a, b)
 
 	// A disconnects deliberately: B goes idle instead of reconnecting. Over
@@ -472,5 +494,45 @@ func TestCleanDeviceName(t *testing.T) {
 	}
 	if got := cleanDeviceName("  Kürşat'ın telefonu "); got != "Kürşat'ın telefonu" {
 		t.Fatalf("cleanDeviceName = %q", got)
+	}
+}
+
+func TestSweepTargets(t *testing.T) {
+	pfx := func(s string) netip.Prefix { return netip.MustParsePrefix(s) }
+	got := sweepTargets([]netip.Prefix{pfx("192.168.1.20/24")}, 47821)
+	if len(got) != 253 {
+		t.Fatalf("/24: %d targets", len(got))
+	}
+	for _, a := range got {
+		ip := a.Addr().As4()
+		if ip[3] == 0 || ip[3] == 255 || ip[3] == 20 || ip[2] != 1 || a.Port() != 47821 {
+			t.Fatalf("bad target %v", a)
+		}
+	}
+	// Large private subnets: only the /24 around the own address.
+	got = sweepTargets([]netip.Prefix{pfx("10.0.5.7/16")}, 1)
+	if len(got) != 253 || got[0].Addr() != netip.MustParseAddr("10.0.5.1") {
+		t.Fatalf("/16: %d targets, first %v", len(got), got[0])
+	}
+	// Public, carrier NAT and loopback ranges and point-to-point links are
+	// never swept.
+	if got := sweepTargets([]netip.Prefix{pfx("100.64.1.2/24"), pfx("8.8.8.1/24"), pfx("127.0.0.1/8"), pfx("192.168.9.1/32")}, 1); len(got) != 0 {
+		t.Fatalf("unexpected targets %v", got)
+	}
+	// Two addresses in one subnet: no duplicates, neither own address.
+	got = sweepTargets([]netip.Prefix{pfx("192.168.1.20/24"), pfx("192.168.1.21/24")}, 1)
+	if len(got) != 252 {
+		t.Fatalf("duplicates: %d targets", len(got))
+	}
+}
+
+func TestSendStats(t *testing.T) {
+	var st sendStats
+	st.add(nil)
+	st.add(&net.OpError{Op: "write", Err: os.NewSyscallError("sendto", syscall.EHOSTUNREACH)})
+	st.add(os.NewSyscallError("sendto", syscall.EPERM))
+	st.add(errors.New("other"))
+	if st.ok != 1 || st.denied != 2 {
+		t.Fatalf("%+v", st)
 	}
 }
