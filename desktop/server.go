@@ -236,7 +236,7 @@ func (a *app) handleIndex(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><title>FastShare</title>
 <body style="font-family:system-ui;display:grid;place-items:center;height:90vh;text-align:center">
 <div><h2>FastShare</h2><p>Bu oturum sona ermiş.</p>
-<button onclick="fetch('/api/show',{method:'POST'}).then(()=>window.close())" style="padding:10px 18px;font-size:16px">Arayüzü yeniden aç</button></div>`)
+<button onclick="fetch('/api/show',{method:'POST',headers:{'X-FastShare':'1'}}).then(()=>window.close())" style="padding:10px 18px;font-size:16px">Arayüzü yeniden aç</button></div>`)
 		return
 	}
 	b, err := webFS.ReadFile("web/index.html")
@@ -250,7 +250,15 @@ func (a *app) handleIndex(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b)
 }
 
+// handleShow opens the interface in the browser. It needs no session cookie
+// (a second copy of the program and the "session expired" page call it),
+// but it requires the custom header: otherwise any web page could make the
+// program open browser tabs, since cross-site pages may send simple POSTs.
 func (a *app) handleShow(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-FastShare") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	a.mu.Lock()
 	tooSoon := time.Since(a.lastShow) < 2*time.Second
 	if !tooSoon {
@@ -560,7 +568,12 @@ func pingExisting(port int) bool {
 
 func showExisting(port int) {
 	c := http.Client{Timeout: 2 * time.Second}
-	resp, err := c.Post(fmt.Sprintf("http://127.0.0.1:%d/api/show", port), "application/json", nil)
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/api/show", port), nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("X-FastShare", "1")
+	resp, err := c.Do(req)
 	if err == nil {
 		resp.Body.Close()
 	}

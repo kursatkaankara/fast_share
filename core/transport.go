@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"io"
 	"math/big"
 	"net"
@@ -115,10 +116,37 @@ type quicRaw struct {
 	kind   string
 }
 
-func (q *quicRaw) Close() error {
-	q.Stream.CancelRead(0)
-	_ = q.Stream.Close()
-	return q.conn.CloseWithError(0, "bye")
+// QUIC application error codes used when closing a connection. Closing a
+// QUIC connection discards stream data that is still in flight, so the bye
+// frame written just before may never arrive; the close code itself tells
+// the peer that the user disconnected on purpose.
+const (
+	quicCodeClosed quic.ApplicationErrorCode = 0
+	quicCodeBye    quic.ApplicationErrorCode = 0x12 // same value as frBye
+)
+
+func (q *quicRaw) Close() error { return q.close(quicCodeClosed, "") }
+
+// closeBye closes the connection telling the peer that the user ended the
+// session (see isPeerBye).
+func (q *quicRaw) closeBye() error { return q.close(quicCodeBye, "bye") }
+
+// close closes the whole connection, which also ends the stream. The
+// stream itself is not closed: SendStream.Close must not run concurrently
+// with a Write, and a file sender may still be writing.
+func (q *quicRaw) close(code quic.ApplicationErrorCode, msg string) error {
+	return q.conn.CloseWithError(code, msg)
+}
+
+// isPeerBye reports whether a read error means that the peer ended the
+// session deliberately: either its bye frame arrived, or its QUIC
+// connection was closed with the bye code.
+func isPeerBye(err error) bool {
+	if errors.Is(err, errBye) {
+		return true
+	}
+	var ae *quic.ApplicationError
+	return errors.As(err, &ae) && ae.Remote && ae.ErrorCode == quicCodeBye
 }
 func (q *quicRaw) exporter() ([]byte, error) {
 	cs := q.conn.ConnectionState().TLS

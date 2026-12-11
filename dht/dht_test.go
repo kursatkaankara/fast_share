@@ -23,6 +23,23 @@ func TestBencodeRoundTrip(t *testing.T) {
 	}
 }
 
+// Hostile string lengths must be rejected, not crash the program. On 32-bit
+// platforms (32-bit Android) start+length used to overflow and panic; run
+// with GOARCH=386 to cover that case.
+func TestBencodeHostileLengths(t *testing.T) {
+	for _, in := range []string{
+		"d1:y1:r1:t2147483647:xxxxe",
+		"d1:y1:r1:t2147483600:xxxxe",
+		"d1:y1:r1:t9999999999:xxxxe",
+		"d1:y1:r1:t-1:xxxxe",
+		"l4294967295:xe",
+	} {
+		if _, err := bdecode([]byte(in)); err == nil {
+			t.Errorf("bdecode(%q) succeeded", in)
+		}
+	}
+}
+
 type client struct {
 	d    *DHT
 	conn *net.UDPConn

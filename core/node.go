@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/quic-go/quic-go"
 
@@ -36,7 +37,10 @@ type Options struct {
 	Platform   string // windows | macos | linux | android
 	Version    string
 	Sink       FileSink
-	OnEvent    func(Event)
+	// OnEvent receives events from the engine's goroutines, in order for a
+	// given state or transfer, sometimes while internal locks are held: it
+	// must return quickly and must not call Node methods synchronously.
+	OnEvent func(Event)
 	// Internet enables rendezvous through the public BitTorrent DHT.
 	Internet bool
 	// DataDir is used to cache DHT nodes between runs (optional).
@@ -83,6 +87,11 @@ type Node struct {
 	dht     *dht.DHT
 	lan     *lanDiscovery
 
+	// emitMu serialises state events: without it a state computed before a
+	// change could be delivered after the event of that change, leaving the
+	// UI on a stale screen (e.g. "searching" while connected).
+	emitMu sync.Mutex
+
 	tidCounter  atomic.Uint32
 	textCounter atomic.Uint32
 	sessCounter atomic.Uint32
@@ -102,7 +111,7 @@ func NewNode(opts Options) (*Node, error) {
 	n := &Node{
 		opts:       opts,
 		status:     StatusIdle,
-		deviceName: strings.TrimSpace(opts.DeviceName),
+		deviceName: cleanDeviceName(opts.DeviceName),
 		internet:   opts.Internet,
 	}
 	if n.deviceName == "" {
@@ -326,12 +335,9 @@ func (n *Node) Close() {
 
 // SetDeviceName changes the name shown to peers.
 func (n *Node) SetDeviceName(name string) {
-	name = strings.TrimSpace(name)
+	name = cleanDeviceName(name)
 	if name == "" {
 		return
-	}
-	if len(name) > 64 {
-		name = name[:64]
 	}
 	n.mu.Lock()
 	n.deviceName = name
@@ -341,6 +347,21 @@ func (n *Node) SetDeviceName(name string) {
 		sess.sendInfoUpdate()
 	}
 	n.emitState()
+}
+
+// maxDeviceName is the maximum length of a device name in bytes.
+const maxDeviceName = 64
+
+// cleanDeviceName trims a device name and shortens it to maxDeviceName
+// bytes without cutting a multi-byte character in half (which would show up
+// as "\ufffd" on the other side, e.g. with Turkish letters).
+func cleanDeviceName(name string) string {
+	name = strings.TrimSpace(strings.ToValidUTF8(name, ""))
+	for len(name) > maxDeviceName {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return strings.TrimSpace(name)
 }
 
 // SetInternet enables or disables Internet (DHT) rendezvous for new searches.
@@ -419,6 +440,8 @@ func (n *Node) currentSearch() *search {
 func (n *Node) emit(ev Event) { n.opts.OnEvent(ev) }
 
 func (n *Node) emitState() {
+	n.emitMu.Lock()
+	defer n.emitMu.Unlock()
 	st := n.State()
 	n.emit(Event{Type: "state", State: &st})
 }
@@ -449,6 +472,8 @@ type search struct {
 	cancel context.CancelFunc
 	chosen atomic.Bool
 	found  atomic.Int32
+	// failures counts authentication attempts with a wrong code.
+	failures atomic.Int32
 
 	mu       sync.Mutex
 	inflight map[string]time.Time
@@ -609,8 +634,8 @@ func (n *Node) handleRaw(s *search, raw rawConn) {
 	if err != nil {
 		n.logf("authenticate %s: %v", raw.remote(), err)
 		raw.Close()
-		if errors.Is(err, errWrongCode) && s.ctx.Err() == nil {
-			n.notice("warn", "Bir cihaz bağlanmayı denedi ancak kod doğrulanamadı.")
+		if wrong := errors.Is(err, errWrongCode); wrong || errors.Is(err, errPakeUnconfirmed) {
+			n.authFailed(s, wrong)
 		}
 		return
 	}
@@ -644,6 +669,38 @@ func (n *Node) handleRaw(s *search, raw rawConn) {
 	if !n.establish(s, raw, peer) {
 		raw.Close()
 	}
+}
+
+// maxAuthFailures is the number of wrong-code attempts after which a search
+// is stopped. Each attempt lets an attacker test one guess of the 6 digit
+// code (the PAKE prevents offline guessing), so without a limit the code
+// could be found by trying all of them while we wait for the peer. A real
+// peer with a different code never gets this far: it cannot even find us,
+// because discovery uses values derived from the code.
+const maxAuthFailures = 10
+
+func (n *Node) authFailed(s *search, wrongCode bool) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	if s.failures.Add(1) < maxAuthFailures {
+		if wrongCode {
+			n.notice("warn", "Bir cihaz bağlanmayı denedi ancak kod doğrulanamadı.")
+		}
+		return
+	}
+	n.mu.Lock()
+	if n.search != s {
+		n.mu.Unlock()
+		return
+	}
+	n.search = nil
+	n.status, n.code, n.role, n.detail, n.reconnect = StatusIdle, "", "", "", false
+	n.mu.Unlock()
+	s.cancelExcept(nil)
+	n.logf("too many failed authentications, search stopped")
+	n.notice("error", "Bu kodla çok sayıda hatalı bağlanma denemesi yapıldı; güvenlik için eşleşme durduruldu. Yeni bir kod oluşturun.")
+	n.emitState()
 }
 
 func (n *Node) establish(s *search, raw rawConn, peer PeerInfo) bool {

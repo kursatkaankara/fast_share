@@ -101,7 +101,9 @@ func decodeValue(d []byte, i int, depth int) (any, int, error) {
 			return nil, 0, errBencode
 		}
 		start := i + colon + 1
-		if start+l > len(d) {
+		// Compare without adding: start+l can overflow on 32-bit platforms
+		// (e.g. 32-bit Android) and turn a hostile length into a panic.
+		if l > len(d)-start {
 			return nil, 0, errBencode
 		}
 		return d[start : start+l], start + l, nil

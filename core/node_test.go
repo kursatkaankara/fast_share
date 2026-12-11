@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +15,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kursatkaankara/fast_share/dht"
 )
@@ -280,6 +283,14 @@ func TestInternetConnectViaDHT(t *testing.T) {
 		t.Fatal("expected a QUIC connection")
 	}
 	exerciseSession(t, a, b)
+
+	// A disconnects deliberately: B goes idle instead of reconnecting. Over
+	// QUIC the bye frame itself is usually lost when the connection closes.
+	a.n.Stop()
+	b.waitFor(t, "B idle", 5*time.Second, func(e Event) bool { return e.Type == "state" && e.State.Status == StatusIdle })
+	b.waitFor(t, "bye notice", time.Second, func(e Event) bool {
+		return e.Type == "notice" && strings.Contains(e.Notice.Message, "bağlantıyı kapattı")
+	})
 }
 
 func TestSanitize(t *testing.T) {
@@ -317,5 +328,149 @@ func TestCodes(t *testing.T) {
 	k1, k2 := deriveKeys("123456"), deriveKeys("123457")
 	if k1.lanTag == k2.lanTag || k1.infoHash == k2.infoHash {
 		t.Fatal("keys collide")
+	}
+}
+
+// connectLAN pairs two test peers over the loopback "local network".
+func connectLAN(t *testing.T, modB func(*Options)) (*testPeer, *testPeer) {
+	t.Helper()
+	portA, portB := freeUDPPort(t), freeUDPPort(t)
+	a := newTestPeer(t, "A", func(o *Options) {
+		o.LANPort = portA
+		o.LANTargets = []string{fmt.Sprintf("127.0.0.1:%d", portB)}
+	})
+	b := newTestPeer(t, "B", func(o *Options) {
+		o.LANPort = portB
+		o.LANTargets = []string{fmt.Sprintf("127.0.0.1:%d", portA)}
+		if modB != nil {
+			modB(o)
+		}
+	})
+	code, err := a.n.GenerateCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.n.Join(code); err != nil {
+		t.Fatal(err)
+	}
+	a.waitFor(t, "A connected", 10*time.Second, isConnected)
+	b.waitFor(t, "B connected", 10*time.Second, isConnected)
+	return a, b
+}
+
+func TestLargeTexts(t *testing.T) {
+	a, b := connectLAN(t, nil)
+	// Close to the 1 MB limit and made of characters that JSON escapes by
+	// default: this used to grow above the frame limit and drop the
+	// connection.
+	big := strings.Repeat("<a&b>", (maxTextLen-16)/5)
+	if err := a.n.SendText(big); err != nil {
+		t.Fatal(err)
+	}
+	b.waitFor(t, "big text", 10*time.Second, func(e Event) bool {
+		return e.Type == "text" && e.Text.Dir == "in" && e.Text.Text == big
+	})
+	// Control characters still expand six times: refused locally, and the
+	// connection stays up.
+	if err := a.n.SendText(strings.Repeat("\x01", maxTextLen-16)); !errors.Is(err, errTextTooLong) {
+		t.Fatalf("expected errTextTooLong, got %v", err)
+	}
+	if err := a.n.SendText("hâlâ bağlı"); err != nil {
+		t.Fatal(err)
+	}
+	b.waitFor(t, "text after refused one", 5*time.Second, func(e Event) bool {
+		return e.Type == "text" && e.Text.Text == "hâlâ bağlı"
+	})
+	if st := b.n.State(); st.Status != StatusConnected || st.Reconnecting {
+		t.Fatalf("connection dropped: %+v", st)
+	}
+}
+
+// stuckSink never finishes writing, like a receiver that stopped reading.
+type stuckSink struct{ release chan struct{} }
+type stuckWriter struct{ release chan struct{} }
+
+func (s stuckSink) Create(IncomingFile) (FileWriter, error) { return stuckWriter(s), nil }
+func (w stuckWriter) Write(p []byte) (int, error)           { <-w.release; return len(p), nil }
+func (stuckWriter) Commit() (string, error)                 { return "", nil }
+func (stuckWriter) Abort()                                  {}
+
+func TestStopDoesNotHangOnStuckPeer(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	a, _ := connectLAN(t, func(o *Options) { o.Sink = stuckSink{release} })
+	sendErr := make(chan error, 1)
+	go func() { sendErr <- a.n.SendFile(context.Background(), "x.bin", "", -1, zeroReader{}) }()
+	time.Sleep(time.Second) // let the socket buffers fill up
+	start := time.Now()
+	stopped := make(chan struct{})
+	go func() { a.n.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stop blocked behind a stuck file transfer")
+	}
+	t.Logf("Stop took %v", time.Since(start))
+	select {
+	case err := <-sendErr:
+		if err == nil {
+			t.Fatal("transfer reported success")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sender not released")
+	}
+	if st := a.n.State(); st.Status != StatusIdle {
+		t.Fatalf("not idle: %+v", st)
+	}
+}
+
+func TestWrongCodeAttemptsAreLimited(t *testing.T) {
+	a := newTestPeer(t, "A", func(o *Options) { o.DisableLAN = true })
+	code, err := a.n.GenerateCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	guess := 0
+	for i := 0; i < maxAuthFailures; i++ {
+		if a.n.State().Status != StatusSearching {
+			t.Fatalf("search stopped after %d attempts", i)
+		}
+		// An attacker that knows our TCP port (it is in the discovery
+		// broadcasts) tries codes one after another.
+		g := fmt.Sprintf("%06d", guess)
+		if g == code {
+			guess++
+			g = fmt.Sprintf("%06d", guess)
+		}
+		guess++
+		c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", a.n.tcpPort))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc := tls.Client(c, clientTLS())
+		if err := tc.Handshake(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := authenticate(&tlsRaw{Conn: tc, isInit: true}, g, PeerInfo{Instance: "attacker", Proto: ProtocolVersion}); !errors.Is(err, errWrongCode) {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+		tc.Close()
+	}
+	a.waitFor(t, "search stopped", 5*time.Second, func(e Event) bool {
+		return e.Type == "state" && e.State.Status == StatusIdle
+	})
+	a.waitFor(t, "error notice", time.Second, func(e Event) bool {
+		return e.Type == "notice" && e.Notice.Level == "error"
+	})
+}
+
+func TestCleanDeviceName(t *testing.T) {
+	long := strings.Repeat("ş", 40) // 80 bytes
+	got := cleanDeviceName("  " + long + "  ")
+	if len(got) > maxDeviceName || !utf8.ValidString(got) || got != strings.Repeat("ş", 32) {
+		t.Fatalf("cleanDeviceName = %q (%d bytes)", got, len(got))
+	}
+	if got := cleanDeviceName("  Kürşat'ın telefonu "); got != "Kürşat'ın telefonu" {
+		t.Fatalf("cleanDeviceName = %q", got)
 	}
 }

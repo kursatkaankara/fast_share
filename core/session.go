@@ -45,6 +45,8 @@ type stopMsg struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+var errTextTooLong = errors.New("metin çok uzun (en fazla 1 MB)")
+
 const (
 	maxTextLen       = 1 << 20
 	readIdleTimeout  = 45 * time.Second
@@ -117,17 +119,25 @@ func (s *session) run() {
 	go s.writerLoop()
 	go s.pingLoop()
 	err := s.readLoop()
-	if errors.Is(err, errBye) {
+	if isPeerBye(err) {
 		s.shutdown(endPeerBye, err)
 	} else {
 		s.shutdown(endError, err)
 	}
 }
 
+// byeCloser is implemented by connections that can signal a deliberate
+// disconnect when closing (QUIC).
+type byeCloser interface{ closeBye() error }
+
 func (s *session) shutdown(reason endReason, err error) {
 	s.once.Do(func() {
 		close(s.done)
-		s.raw.Close()
+		if bc, ok := s.raw.(byeCloser); ok && reason == endLocal {
+			_ = bc.closeBye()
+		} else {
+			s.raw.Close()
+		}
 		s.mu.Lock()
 		ins := s.in
 		s.in = map[uint32]*inTransfer{}
@@ -150,12 +160,57 @@ func (s *session) shutdown(reason endReason, err error) {
 }
 
 // closeLocal ends the session at the user's request, telling the peer.
+//
+// A file sender may hold the write lock for a long time while the peer is
+// not reading (slow or broken link, up to writeTimeout). The bye frame is
+// only sent if the lock becomes free soon; closing the connection in
+// shutdown unblocks such a writer, so Stop never hangs.
 func (s *session) closeLocal() {
-	s.wmu.Lock()
-	_ = s.raw.SetWriteDeadline(time.Now().Add(time.Second))
-	_ = writeFrame(s.raw, frBye, nil)
-	s.wmu.Unlock()
+	if s.lockWrite(2 * time.Second) {
+		_ = s.raw.SetWriteDeadline(time.Now().Add(time.Second))
+		_ = writeFrame(s.raw, frBye, nil)
+		s.wmu.Unlock()
+	}
 	s.shutdown(endLocal, nil)
+}
+
+// lockWrite acquires wmu, waiting at most d. It reports whether the lock is
+// now held by the caller.
+func (s *session) lockWrite(d time.Duration) bool {
+	if s.wmu.TryLock() {
+		return true
+	}
+	var (
+		mu        sync.Mutex
+		abandoned bool
+	)
+	got := make(chan struct{}, 1)
+	go func() {
+		s.wmu.Lock()
+		mu.Lock()
+		defer mu.Unlock()
+		if abandoned {
+			s.wmu.Unlock()
+			return
+		}
+		got <- struct{}{}
+	}()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-got:
+		return true
+	case <-t.C:
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	abandoned = true
+	select {
+	case <-got: // acquired just after the timeout
+		return true
+	default:
+		return false
+	}
 }
 
 // write sends one frame directly (used by the API and file senders).
@@ -267,7 +322,10 @@ func (s *session) readLoop() error {
 		case frText:
 			var m textMsg
 			if json.Unmarshal(p, &m) == nil {
-				s.n.emit(Event{Type: "text", Text: &TextInfo{ID: "r" + m.ID, Dir: "in", Text: m.Text, Time: nowMillis()}})
+				// The peer numbers its texts from 1 each time it starts;
+				// the session number keeps ids unique in the UI history.
+				id := fmt.Sprintf("r%d-%s", s.seq, m.ID)
+				s.n.emit(Event{Type: "text", Text: &TextInfo{ID: id, Dir: "in", Text: m.Text, Time: nowMillis()}})
 			}
 		case frInfoUpd:
 			var pi PeerInfo
@@ -372,17 +430,16 @@ func (s *session) onData(tid uint32, data []byte) {
 		return
 	}
 	it.info.Done += int64(len(data))
-	var ev *TransferInfo
 	if time.Since(it.last) >= progressInterval {
 		it.last = time.Now()
 		it.info.Speed = it.rate.update(it.info.Done)
 		info := it.info
-		ev = &info
+		// Emitted under it.mu: a cancel or disconnect running concurrently
+		// marks the transfer aborted under the same lock and emits its final
+		// state afterwards, so a stale "active" event can never follow it.
+		s.n.emit(Event{Type: "transfer", Transfer: &info})
 	}
 	it.mu.Unlock()
-	if ev != nil {
-		s.n.emit(Event{Type: "transfer", Transfer: ev})
-	}
 }
 
 func (s *session) removeIn(tid uint32) {
@@ -471,10 +528,24 @@ func (s *session) sendText(text string) error {
 		return errors.New("metin boş")
 	}
 	if len(text) > maxTextLen {
-		return errors.New("metin çok uzun (en fazla 1 MB)")
+		return errTextTooLong
 	}
 	id := fmt.Sprintf("t%d", s.n.textCounter.Add(1))
-	if err := s.writeJSON(frText, textMsg{ID: id, Text: text}); err != nil {
+	// JSON escaping can make a text several times longer (by default "<",
+	// ">" and "&" become 6 bytes each, control characters too). A frame
+	// above maxControlFrame makes the receiver drop the whole connection,
+	// so check the encoded size, not just the text length.
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(textMsg{ID: id, Text: text}); err != nil {
+		return err
+	}
+	payload := strings.TrimSuffix(b.String(), "\n")
+	if len(payload) > maxControlFrame {
+		return errTextTooLong
+	}
+	if err := s.write(frText, []byte(payload)); err != nil {
 		return err
 	}
 	s.n.emit(Event{Type: "text", Text: &TextInfo{ID: id, Dir: "out", Text: text, Time: nowMillis()}})

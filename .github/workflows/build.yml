@@ -71,6 +71,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             go test -race -count=1 ./...
+            # 32-bit run: the APK also ships the engine for 32-bit ARM.
+            GOARCH=386 go test -count=1 ./core ./dht
           else
             go test -count=1 ./...
           fi

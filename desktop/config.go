@@ -119,12 +119,13 @@ func (c *config) get() Settings {
 
 func (c *config) update(f func(*Settings)) Settings {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	f(&c.s)
-	s := c.s
-	b, _ := json.MarshalIndent(s, "", "  ")
-	c.mu.Unlock()
+	b, _ := json.MarshalIndent(c.s, "", "  ")
+	// Written under the lock so that two concurrent updates cannot reach
+	// the disk in the wrong order and leave the older settings saved.
 	_ = os.WriteFile(c.path, b, 0o644)
-	return s
+	return c.s
 }
 
 func downloadsDir() string {

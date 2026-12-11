@@ -26,6 +26,12 @@ type PeerInfo struct {
 
 var errWrongCode = errors.New("kod doğrulanamadı")
 
+// errPakeUnconfirmed: the responder sent its key confirmation but the
+// initiator never confirmed back. The initiator can check its guess of the
+// code against that confirmation, so this counts as a guess, like a wrong
+// code (see Node.authFailed).
+var errPakeUnconfirmed = errors.New("PAKE doğrulaması tamamlanmadı")
+
 func confirmMAC(key []byte, who string, msgA, msgB []byte) []byte {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(who))
@@ -103,13 +109,13 @@ func authenticate(c rawConn, password string, me PeerInfo) (PeerInfo, error) {
 		}
 		t, confA, err := readFrame(c, nil)
 		if err != nil {
-			return PeerInfo{}, err
+			return PeerInfo{}, fmt.Errorf("%w: %w", errPakeUnconfirmed, err)
 		}
 		if t == frPakeFail {
 			return PeerInfo{}, errWrongCode
 		}
 		if t != frPakeC {
-			return PeerInfo{}, fmt.Errorf("unexpected frame 0x%02x", t)
+			return PeerInfo{}, fmt.Errorf("%w: unexpected frame 0x%02x", errPakeUnconfirmed, t)
 		}
 		if !hmac.Equal(confA, confirmMAC(kc, "A", msgA, msgB)) {
 			return PeerInfo{}, errWrongCode
