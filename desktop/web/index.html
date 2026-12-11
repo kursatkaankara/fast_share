@@ -127,6 +127,11 @@
       <legend>Alınan dosyalar nereye kaydedilsin?</legend>
       <label class="radio"><input type="radio" name="recv" value="downloads"><span>Bu bilgisayarın İndirilenler klasörü</span></label>
       <label class="radio" id="recvUsbRow"><input type="radio" name="recv" value="usb"><span>Programın yanındaki <b>Alinanlar</b> klasörü (USB bellek)</span></label>
+      <div class="note small hidden" id="recvTransloc">
+        macOS bu uygulamayı geçici ve salt okunur bir kopyadan çalıştırıyor; bu yüzden USB belleğe kayıt yapılamıyor.
+        Düzeltmek için programı kapatın, Terminal'de <code>xattr -dr com.apple.quarantine </code> yazıp (sonda boşlukla)
+        <b>FastShare.app</b>'i Terminal penceresine sürükleyin, Enter'a basın ve programı yeniden açın.
+      </div>
       <label class="radio"><input type="radio" name="recv" value="custom"><span>Başka bir klasör</span></label>
       <div class="row">
         <input id="setCustom" placeholder="Klasör yolu">

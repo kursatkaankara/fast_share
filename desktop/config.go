@@ -30,7 +30,10 @@ type config struct {
 	path        string
 	portableDir string // folder that contains the program
 	portable    bool   // portableDir is writable
-	s           Settings
+	// translocated: macOS runs the quarantined app from a temporary,
+	// read-only copy (App Translocation), so the USB folder is not reachable.
+	translocated bool
+	s            Settings
 }
 
 func defaultDeviceName() string {
@@ -77,7 +80,10 @@ func writable(dir string) bool {
 }
 
 func loadConfig(portableDir string) *config {
-	c := &config{portableDir: portableDir}
+	c := &config{
+		portableDir:  portableDir,
+		translocated: runtime.GOOS == "darwin" && strings.Contains(portableDir, "/AppTranslocation/"),
+	}
 	dataDir := filepath.Join(portableDir, "FastShare-Data")
 	if writable(dataDir) {
 		c.portable = true

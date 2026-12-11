@@ -5,7 +5,9 @@ Kurulum gerekmez. Bu klasörü olduğu gibi USB belleğe kopyalayın; bilgisayar
 takın ve kendi sisteminize uygun dosyayı açın:
 
   Windows : FastShare.exe dosyasına çift tıklayın.
-  macOS   : FastShare.app uygulamasını açın.
+  macOS   : FastShare.app uygulamasını açın. Zip'i bir Mac'te indirdiyseniz
+            ilk açılışta macOS uyarı verir; aşağıdaki "Sorun giderme"
+            bölümüne bakın (bir kez yapmanız yeterli).
   Linux   : Terminalde:  sh FastShare-Linux.sh
             (USB belleğin bulunduğu klasörde; dosya yöneticisinde
              "Terminalde aç" diyerek oraya gidebilirsiniz.)
@@ -52,11 +54,30 @@ Sorun giderme
   Güvenlik duvarı izin sorarsa "Özel ağlar" (ve isterseniz "Ortak ağlar")
   için izin verin; aksi halde yerel ağdaki cihazlar sizi bulamaz.
 
-* macOS "açılamıyor / doğrulanamadı" derse:
-  Uygulamaya sağ tıklayıp "Aç" deyin; ya da Sistem Ayarları > Gizlilik ve
-  Güvenlik > "Yine de Aç". Olmazsa Terminal'de bir kez şunu çalıştırın
-  (yolu kendi USB belleğinize göre düzeltin):
-      xattr -cr /Volumes/USB/FastShare/FastShare.app
+* macOS '"FastShare" Açılmadı - Apple ... doğrulayamadı' derse:
+  Bu, Apple'a ücretli geliştirici hesabıyla onaylatılmamış (notarize
+  edilmemiş) her uygulamada çıkan standart uyarıdır; "Bitti"ye basın.
+  (macOS 15 ve sonrasında sağ tıklayıp "Aç" demek artık işe yaramaz.)
+
+  En kolay ve kalıcı çözüm (bir kez):
+    1. Terminal'i açın (Spotlight'ta "Terminal" yazın).
+    2. Şunu yazın, sonuna bir boşluk bırakın, Enter'a BASMAYIN:
+           xattr -dr com.apple.quarantine
+    3. Finder'dan FastShare.app'i Terminal penceresine sürükleyip bırakın
+       (yolu kendiliğinden yazılır) ve Enter'a basın.
+    4. FastShare.app'e çift tıklayın; artık açılır.
+  Bunu USB bellekteki FastShare.app için yaparsanız o USB ile diğer
+  Mac'lerde de uyarı çıkmaz.
+
+  Diğer yol: Sistem Ayarları > Gizlilik ve Güvenlik > en altta
+  '"FastShare" engellendi' yanındaki "Yine de Aç" > parola; ardından
+  uygulamayı yeniden açıp çıkan pencerede "Yine de Aç". Bu yolla macOS
+  uygulamayı geçici bir kopyadan çalıştırabilir ve ayarlar USB'ye
+  kaydedilemez; bu yüzden Terminal yöntemi önerilir.
+
+  Zip'i Windows ya da Linux'ta indirip USB'ye açarsanız Mac'te bu uyarı
+  genellikle hiç çıkmaz.
+
   İlk açılışta "yerel ağdaki aygıtları bulma" izni sorulursa izin verin.
 
 * Linux'ta açılmıyorsa terminalden "sh FastShare-Linux.sh" ile çalıştırın.

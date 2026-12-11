@@ -19,4 +19,6 @@ Telefon ↔ bilgisayar ve bilgisayar ↔ bilgisayar arasında, kod ile eşleşip
 2. Diğer cihazda bu 6 haneli kodu girip **Bağlan**'a basın.
 3. Bağlanınca metin kutusundan metin, **Dosya gönder** ile dosya gönderin.
 
+> **macOS:** Zip bir Mac'te indirildiyse ilk açılışta "Apple … doğrulayamadı" uyarısı çıkar. Bir kez Terminal'de `xattr -dr com.apple.quarantine ` yazıp (sonda boşlukla) `FastShare.app`'i Terminal'e sürükleyin ve Enter'a basın. Ayrıntılar `BENIOKU.txt` içinde.
+
 Ayrıntılar ve sorun giderme için depodaki [README](__REPO_URL__#readme) dosyasına bakın.

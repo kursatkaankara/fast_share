@@ -212,3 +212,6 @@ dialog::backdrop { background: rgba(10, 14, 25, .45); }
 .toast.error { background: var(--danger); color: #fff; }
 .toast.warn { background: var(--warn); color: #fff; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
+
+.note { margin: 6px 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #E39A12 14%, transparent); line-height: 1.45; }
+.note code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, currentColor 10%, transparent); white-space: nowrap; }

@@ -51,7 +51,7 @@ Tüm sürümler: [Releases](https://github.com/kursatkaankara/fast_share/release
 
 2. USB'yi herhangi bir bilgisayara takın ve sisteminize uygun dosyayı açın:
    - **Windows:** `FastShare.exe`'ye çift tıklayın.
-   - **macOS:** `FastShare.app`'i açın.
+   - **macOS:** `FastShare.app`'i açın. İlk açılışta "Apple … doğrulayamadı" uyarısı çıkarsa [aşağıdaki nota](#güvenlik-notları-ve-sınırlar) bakın.
    - **Linux:** USB klasöründe bir terminal açıp `sh FastShare-Linux.sh` çalıştırın.
 3. Arayüz tarayıcıda açılır. **Kod oluştur** ya da **Kod gir → Bağlan**.
 
@@ -95,7 +95,7 @@ Gelen dosyalar telefonda `İndirilenler/FastShare` klasörüne kaydedilir.
 - Kod yalnızca eşleşme süresince geçerlidir; her eşleşme için yeni kod oluşturun. Kodu yalnızca karşı tarafla paylaşın.
 - **İnternet üzerinden bağlantı her ağda mümkün olmayabilir.** İki taraf da simetrik NAT / CGNAT arkasındaysa (bazı mobil operatörler, kurumsal ağlar) doğrudan bağlantı kurulamaz; bu, sunucusuz tasarımın doğal sınırıdır. IPv6 olan ağlarda genellikle sorun olmaz. Çözüm: cihazları aynı Wi-Fi'a bağlamak ya da telefonun erişim noktasını kullanmak.
 - **Windows:** İmzasız olduğu için SmartScreen uyarı verebilir (*Ek bilgi → Yine de çalıştır*). Güvenlik duvarı sorarsa yerel ağ erişimine izin verin.
-- **macOS:** Uygulama Apple tarafından onaylı (notarize) değildir. İlk açılışta sağ tıklayıp **Aç** deyin ya da *Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç*. Gerekirse: `xattr -cr /Volumes/USB/FastShare/FastShare.app`
+- **macOS:** Uygulama Apple tarafından onaylatılmış (notarize) değildir; zip bir Mac'te indirildiyse ilk açılışta *"FastShare" Açılmadı – Apple … doğrulayamadı* uyarısı çıkar (macOS 15 ve sonrasında sağ tık → Aç artık işe yaramaz). Çözüm, bir kez: Terminal'de `xattr -dr com.apple.quarantine ` yazıp (sonda boşlukla) `FastShare.app`'i Terminal penceresine sürükleyin ve Enter'a basın. USB'deki kopyaya yapılırsa diğer Mac'lerde de uyarı çıkmaz. Diğer yol: *Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç*; ancak bu yolla macOS uygulamayı geçici bir kopyadan çalıştırabilir ve ayarlar USB'ye kaydedilemez.
 - **Linux:** USB bellekler çoğunlukla çalıştırma izni olmadan bağlanır; `FastShare-Linux.sh` bu durumda programı geçici bir klasöre kopyalayıp oradan başlatır.
 - Masaüstü arayüzü yalnızca `127.0.0.1` üzerinde, rastgele erişim anahtarıyla çalışır; ağdaki diğer cihazlar arayüze erişemez.
 

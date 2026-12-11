@@ -428,6 +428,7 @@ $('btnSettings').onclick = () => {
   $('setName').value = s.deviceName;
   for (const r of document.querySelectorAll('input[name=recv]')) r.checked = r.value === s.receiveMode;
   $('recvUsbRow').classList.toggle('hidden', !s.portable);
+  $('recvTransloc').classList.toggle('hidden', !s.translocated);
   $('setCustom').value = s.customDir || '';
   $('setAutoCopy').checked = s.autoCopy;
   $('setInternet').checked = s.internet;

@@ -112,14 +112,17 @@ type settingsView struct {
 	ReceiveDir string `json:"receiveDir"`
 	Portable   bool   `json:"portable"`
 	PortableTo string `json:"portableDir"`
+	// Translocated is true when macOS runs the app from a temporary copy.
+	Translocated bool `json:"translocated"`
 }
 
 func (a *app) settingsView() settingsView {
 	return settingsView{
-		Settings:   a.cfg.get(),
-		ReceiveDir: a.cfg.receiveDir(),
-		Portable:   a.cfg.portable,
-		PortableTo: filepath.Join(a.cfg.portableDir, "Alinanlar"),
+		Settings:     a.cfg.get(),
+		ReceiveDir:   a.cfg.receiveDir(),
+		Portable:     a.cfg.portable,
+		PortableTo:   filepath.Join(a.cfg.portableDir, "Alinanlar"),
+		Translocated: a.cfg.translocated,
 	}
 }
 
