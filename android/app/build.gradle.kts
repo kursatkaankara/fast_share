@@ -69,8 +69,10 @@ android {
     }
     packaging {
         jniLibs {
-            // Store native libraries uncompressed and page aligned.
-            useLegacyPackaging = false
+            // Compress the Go engine libraries (three ABIs) to roughly halve
+            // the download size of the APK; only the device's ABI is
+            // extracted at install time.
+            useLegacyPackaging = true
         }
     }
 }

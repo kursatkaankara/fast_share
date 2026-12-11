@@ -90,7 +90,7 @@ func main() {
 	if cfg.portable {
 		fmt.Printf("Ayarlar: %s\n", cfg.dataDir())
 	}
-	fmt.Println("Kapatmak için arayüzdeki \"Kapat\" düğmesini kullanın veya bu pencereyi kapatın.")
+	fmt.Println("Kapatmak için arayüzün sağ üstündeki \"Programı kapat\" düğmesini kullanın veya bu pencereyi kapatın.")
 	if !*noBrowser {
 		if err := openURL(a.uiURL()); err != nil {
 			fmt.Printf("Tarayıcı açılamadı. Şu adresi açın: %s\n", a.uiURL())
