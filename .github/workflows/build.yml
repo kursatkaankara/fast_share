@@ -1,0 +1,251 @@
+name: Derle
+
+on:
+  push:
+    branches: ["main", "master", "claude/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    name: Testler (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            go test -race -count=1 ./...
+          else
+            go test -count=1 ./...
+          fi
+      - name: Masaüstü programı duman testi
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            go run ./packaging/winres -out desktop
+            EXE=./FastShare.exe
+          else
+            EXE=./fastshare
+          fi
+          go build -o "$EXE" ./desktop
+          "$EXE" --version
+          mkdir -p "$RUNNER_TEMP/fs"
+          "$EXE" --no-browser --port 47850 --portable-dir "$RUNNER_TEMP/fs" > "$RUNNER_TEMP/fs.log" 2>&1 &
+          PID=$!
+          ok=""
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:47850/api/ping; then ok=1; break; fi
+            sleep 1
+          done
+          echo
+          cat "$RUNNER_TEMP/fs.log" || true
+          kill $PID 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/fs" "$RUNNER_TEMP/fs/FastShare-Data" || true
+          [ -n "$ok" ]
+
+  desktop:
+    name: Masaüstü (Windows, Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Sürüm
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)-${GITHUB_SHA::7}"; fi
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Windows kaynakları (simge, manifest)
+        run: go run ./packaging/winres -version "$V" -out desktop
+      - name: Derle
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          LDFLAGS="-s -w -X main.version=$V"
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/FastShare.exe ./desktop
+          GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/FastShare-arm64.exe ./desktop
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/fastshare-linux-amd64 ./desktop
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/fastshare-linux-arm64 ./desktop
+          ./dist/fastshare-linux-amd64 --version
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: dist/
+          if-no-files-found: error
+
+  macos:
+    name: Masaüstü (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Sürüm
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)-${GITHUB_SHA::7}"; fi
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Derle (Apple Silicon + Intel)
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p build
+          LDFLAGS="-s -w -X main.version=$V"
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o build/fastshare-arm64 ./desktop
+          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o build/fastshare-amd64 ./desktop
+          lipo -create -output build/fastshare build/fastshare-arm64 build/fastshare-amd64
+          lipo -info build/fastshare
+          build/fastshare --version
+      - name: FastShare.app paketi
+        run: |
+          APP=build/FastShare.app
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp build/fastshare "$APP/Contents/MacOS/FastShare"
+          chmod 755 "$APP/Contents/MacOS/FastShare"
+          SHORT="${V%%-*}"
+          sed -e "s/__VERSION__/$SHORT/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
+          plutil -lint "$APP/Contents/Info.plist"
+          ICONSET=build/FastShare.iconset
+          mkdir -p "$ICONSET"
+          for s in 16 32 128 256 512; do
+            sips -z $s $s packaging/icon/icon-1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+            d=$((s * 2))
+            sips -z $d $d packaging/icon/icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/FastShare.icns"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          cd build && ditto -c -k --sequesterRsrc --keepParent FastShare.app FastShare-macOS.zip
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/FastShare-macOS.zip
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Sürüm
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(cat VERSION)-${GITHUB_SHA::7}"; fi
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          gomobile init
+      - name: Go çekirdeğini Android kütüphanesine çevir (fastcore.aar)
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          echo "NDK: $ANDROID_NDK_HOME"
+          mkdir -p android/app/libs
+          gomobile bind -v -trimpath \
+            -target=android/arm64,android/arm,android/amd64 -androidapi 24 \
+            -ldflags "-s -w -X github.com/kursatkaankara/fast_share/mobile/fastcore.version=$V" \
+            -o android/app/libs/fastcore.aar ./mobile/fastcore
+          rm -f android/app/libs/fastcore-sources.jar
+          ls -la android/app/libs
+      - name: İmza anahtarı (isteğe bağlı, GitHub secrets)
+        env:
+          KS_B64: ${{ secrets.FASTSHARE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.FASTSHARE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FASTSHARE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.FASTSHARE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "FASTSHARE_KEYSTORE=$RUNNER_TEMP/release.jks"
+              echo "FASTSHARE_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "FASTSHARE_KEY_ALIAS=$KEY_ALIAS"
+              echo "FASTSHARE_KEY_PASSWORD=${KEY_PASS:-$KS_PASS}"
+            } >> "$GITHUB_ENV"
+            echo "Özel imza anahtarı kullanılacak."
+          else
+            echo "Projenin açık imza anahtarı kullanılacak."
+          fi
+      - name: APK derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/FastShare.apk
+          ls -la ../dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/FastShare.apk
+          if-no-files-found: error
+
+  release:
+    name: Sürüm yayınla
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, desktop, macos, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: USB paketi ve dosyalar
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          mkdir -p release usb/FastShare/bin
+          U=usb/FastShare
+          cp artifacts/desktop/FastShare.exe "$U/FastShare.exe"
+          cp artifacts/desktop/fastshare-linux-amd64 artifacts/desktop/fastshare-linux-arm64 "$U/bin/"
+          cp packaging/linux/FastShare-Linux.sh "$U/"
+          cp packaging/BENIOKU.txt "$U/BENIOKU.txt"
+          unzip -q artifacts/macos/FastShare-macOS.zip -d "$U"
+          rm -rf "$U/__MACOSX"
+          chmod 755 "$U/FastShare-Linux.sh" "$U"/bin/* "$U/FastShare.app/Contents/MacOS/FastShare"
+          (cd usb && zip -q -r -9 ../release/FastShare-USB.zip FastShare)
+          cp artifacts/android/FastShare.apk release/FastShare.apk
+          cp artifacts/desktop/FastShare.exe release/FastShare-Windows.exe
+          cp artifacts/desktop/FastShare-arm64.exe release/FastShare-Windows-ARM64.exe
+          cp artifacts/macos/FastShare-macOS.zip release/FastShare-macOS.zip
+          cp artifacts/desktop/fastshare-linux-amd64 release/FastShare-Linux-x64
+          cp artifacts/desktop/fastshare-linux-arm64 release/FastShare-Linux-ARM64
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          ls -la release
+          sed -e "s/__VERSION__/$V/g" -e "s#__REPO_URL__#$GITHUB_SERVER_URL/$GITHUB_REPOSITORY#g" packaging/release-notes.md > release-notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: FastShare ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: release/*
+          fail_on_unmatched_files: true

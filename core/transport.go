@@ -204,11 +204,11 @@ func (d *demuxConn) ReadFrom(p []byte) (int, net.Addr, error) {
 }
 
 func (d *demuxConn) WriteTo(p []byte, addr net.Addr) (int, error) { return d.c.WriteTo(p, addr) }
-func (d *demuxConn) Close() error                                  { return d.c.Close() }
-func (d *demuxConn) LocalAddr() net.Addr                           { return d.c.LocalAddr() }
-func (d *demuxConn) SetDeadline(t time.Time) error                 { return d.c.SetDeadline(t) }
-func (d *demuxConn) SetReadDeadline(t time.Time) error             { return d.c.SetReadDeadline(t) }
-func (d *demuxConn) SetWriteDeadline(t time.Time) error            { return d.c.SetWriteDeadline(t) }
-func (d *demuxConn) SetReadBuffer(n int) error                     { return d.c.SetReadBuffer(n) }
-func (d *demuxConn) SetWriteBuffer(n int) error                    { return d.c.SetWriteBuffer(n) }
-func (d *demuxConn) SyscallConn() (syscall.RawConn, error)         { return d.c.SyscallConn() }
+func (d *demuxConn) Close() error                                 { return d.c.Close() }
+func (d *demuxConn) LocalAddr() net.Addr                          { return d.c.LocalAddr() }
+func (d *demuxConn) SetDeadline(t time.Time) error                { return d.c.SetDeadline(t) }
+func (d *demuxConn) SetReadDeadline(t time.Time) error            { return d.c.SetReadDeadline(t) }
+func (d *demuxConn) SetWriteDeadline(t time.Time) error           { return d.c.SetWriteDeadline(t) }
+func (d *demuxConn) SetReadBuffer(n int) error                    { return d.c.SetReadBuffer(n) }
+func (d *demuxConn) SetWriteBuffer(n int) error                   { return d.c.SetWriteBuffer(n) }
+func (d *demuxConn) SyscallConn() (syscall.RawConn, error)        { return d.c.SyscallConn() }

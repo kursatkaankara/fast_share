@@ -23,3 +23,6 @@ Alinanlar/
 Thumbs.db
 .idea/
 .vscode/
+
+# generated Windows resources (go run ./packaging/winres)
+desktop/*.syso

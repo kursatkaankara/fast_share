@@ -24,7 +24,6 @@ import (
 //go:embed web
 var webFS embed.FS
 
-
 type app struct {
 	cfg     *config
 	node    *core.Node

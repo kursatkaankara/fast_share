@@ -1,0 +1,68 @@
+FastShare - USB'den çalışan hızlı dosya ve metin aktarımı
+==========================================================
+
+Kurulum gerekmez. Bu klasörü olduğu gibi USB belleğe kopyalayın; bilgisayara
+takın ve kendi sisteminize uygun dosyayı açın:
+
+  Windows : FastShare.exe dosyasına çift tıklayın.
+  macOS   : FastShare.app uygulamasını açın.
+  Linux   : Terminalde:  sh FastShare-Linux.sh
+            (USB belleğin bulunduğu klasörde; dosya yöneticisinde
+             "Terminalde aç" diyerek oraya gidebilirsiniz.)
+
+Program açılınca arayüz varsayılan tarayıcıda açılır. Tarayıcı sekmesini
+kapatırsanız programı yeniden açmanız yeterli; arayüz tekrar gelir.
+Programı kapatmak için arayüzün sağ üstündeki "Programı kapat" düğmesini
+kullanın (Windows'ta siyah konsol penceresini kapatmak da olur); ardından USB
+belleği güvenle çıkarabilirsiniz. Arayüz kapalıyken ve bağlantı yokken
+program 30 dakika sonra kendiliğinden kapanır.
+
+
+Nasıl bağlanılır?
+-----------------
+1. Cihazlardan birinde "Kod oluştur" düğmesine basın. 6 haneli bir kod çıkar.
+2. Diğer cihazda (telefon ya da başka bir bilgisayar) "Kod gir" alanına bu
+   kodu yazıp "Bağlan"a basın.
+3. Birkaç saniye içinde bağlanırlar. Artık iki yönlü olarak metin ve dosya
+   gönderebilirsiniz.
+
+Aynı Wi-Fi / ağdaki cihazlar doğrudan yerel ağ üzerinden, farklı ağlardaki
+cihazlar ise internet üzerinden doğrudan (aracı sunucu olmadan) bağlanır.
+Tüm aktarımlar uçtan uca şifrelidir; kod bilinmeden bağlantı kurulamaz.
+
+
+Gelen dosyalar nereye kaydedilir?
+---------------------------------
+Varsayılan: bilgisayarın "İndirilenler/FastShare" klasörü.
+Ayarlar'dan "Programın yanındaki Alinanlar klasörü (USB bellek)" ya da
+istediğiniz bir klasörü seçebilirsiniz. Ayarlar USB'deki FastShare-Data klasöründe saklanır, böylece
+her bilgisayarda aynı ayarlarla açılır.
+
+
+Android
+-------
+Telefon uygulamasını (FastShare.apk) projenin GitHub "Releases" sayfasından
+indirip kurabilirsiniz.
+
+
+Sorun giderme
+-------------
+* Windows "Windows bilgisayarınızı korudu" uyarısı gösterirse:
+  "Ek bilgi" > "Yine de çalıştır".
+  Güvenlik duvarı izin sorarsa "Özel ağlar" (ve isterseniz "Ortak ağlar")
+  için izin verin; aksi halde yerel ağdaki cihazlar sizi bulamaz.
+
+* macOS "açılamıyor / doğrulanamadı" derse:
+  Uygulamaya sağ tıklayıp "Aç" deyin; ya da Sistem Ayarları > Gizlilik ve
+  Güvenlik > "Yine de Aç". Olmazsa Terminal'de bir kez şunu çalıştırın
+  (yolu kendi USB belleğinize göre düzeltin):
+      xattr -cr /Volumes/USB/FastShare/FastShare.app
+  İlk açılışta "yerel ağdaki aygıtları bulma" izni sorulursa izin verin.
+
+* Linux'ta açılmıyorsa terminalden "sh FastShare-Linux.sh" ile çalıştırın.
+  USB bellek çalıştırma iznine kapalıysa betik programı geçici bir klasöre
+  kopyalayıp oradan başlatır.
+
+* İnternet üzerinden bağlanamıyorsanız: iki cihazdan biri çok kısıtlı bir ağda
+  olabilir (bazı mobil operatörler, kurumsal ağlar). Cihazları aynı Wi-Fi'a
+  bağlamak ya da telefonun mobil erişim noktasını kullanmak sorunu çözer.

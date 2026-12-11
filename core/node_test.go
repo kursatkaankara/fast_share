@@ -284,12 +284,12 @@ func TestInternetConnectViaDHT(t *testing.T) {
 
 func TestSanitize(t *testing.T) {
 	cases := map[string]string{
-		"../etc/passwd":    ".._etc_passwd",
-		"a<b>c.txt":        "a_b_c.txt",
-		"nul.txt":          "_nul.txt",
-		"  spaced .  ":     "spaced",
-		"":                 "dosya",
-		"evil‮gpj.exe": "evilgpj.exe",
+		"../etc/passwd": ".._etc_passwd",
+		"a<b>c.txt":     "a_b_c.txt",
+		"nul.txt":       "_nul.txt",
+		"  spaced .  ":  "spaced",
+		"":              "dosya",
+		"evil‮gpj.exe":  "evilgpj.exe",
 	}
 	for in, want := range cases {
 		if got := SanitizeName(in); got != want {

@@ -15,9 +15,9 @@ type discardSink struct{}
 type discardWriter struct{}
 
 func (discardSink) Create(IncomingFile) (FileWriter, error) { return discardWriter{}, nil }
-func (discardWriter) Write(p []byte) (int, error)         { return len(p), nil }
-func (discardWriter) Commit() (string, error)             { return "", nil }
-func (discardWriter) Abort()                              {}
+func (discardWriter) Write(p []byte) (int, error)           { return len(p), nil }
+func (discardWriter) Commit() (string, error)               { return "", nil }
+func (discardWriter) Abort()                                {}
 
 type zeroReader struct{}
 
