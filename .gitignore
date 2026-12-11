@@ -1,0 +1,25 @@
+# build output
+/dist/
+/build/
+*.aar
+*.apk
+*.idsig
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/libs/
+
+# Desktop data created when running from the repo
+FastShare-Data/
+Alinanlar/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

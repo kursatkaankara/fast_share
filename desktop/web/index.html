@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastShare</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img src="/icon.svg" alt="" width="34" height="34">
+    <div>
+      <div class="brand-name">FastShare</div>
+      <div class="brand-sub" id="deviceName">…</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Başlatılıyor</span></span>
+    <button class="icon-btn" id="btnSettings" title="Ayarlar" aria-label="Ayarlar">
+      <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.43-2.53c.04-.32.07-.64.07-.97s-.03-.66-.07-1l2.11-1.63a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.69-.98l-.38-2.65A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.38 2.65c-.61.25-1.17.58-1.69.98l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.49.49 0 0 0 .12.64L4.57 11c-.04.34-.07.67-.07 1s.03.65.07.97l-2.11 1.66a.49.49 0 0 0-.12.64l2 3.46c.12.22.39.3.61.22l2.49-1.01c.52.4 1.08.73 1.69.98l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65a7.3 7.3 0 0 0 1.69-.98l2.49 1.01c.22.08.49 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.66Z"/></svg>
+    </button>
+    <button class="icon-btn danger" id="btnQuit" title="Programı kapat" aria-label="Programı kapat">
+      <svg viewBox="0 0 24 24"><path d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-14 0c0-2.17.99-4.1 2.58-5.42L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- not connected -->
+  <section id="viewIdle" class="view hidden">
+    <div class="pair-grid">
+      <div class="card pair-card">
+        <div class="card-icon">#</div>
+        <h2>Kod oluştur</h2>
+        <p>Bu cihazda 6 haneli bir kod oluşturun ve diğer cihaza girin.</p>
+        <button class="btn primary big" id="btnGenerate">Kod oluştur</button>
+      </div>
+      <div class="card pair-card">
+        <div class="card-icon">⌨</div>
+        <h2>Kod gir</h2>
+        <p>Diğer cihazda oluşturulan kodu yazın.</p>
+        <form id="joinForm" class="join-form" autocomplete="off">
+          <input id="codeInput" class="code-input" inputmode="numeric" maxlength="7" placeholder="000 000" aria-label="Eşleştirme kodu">
+          <button class="btn primary big" id="btnJoin" type="submit" disabled>Bağlan</button>
+        </form>
+      </div>
+    </div>
+    <p class="hint">Aynı Wi-Fi ağındaki cihazlar anında bulunur. Farklı ağlardaki cihazlar arasında internet üzerinden <b>doğrudan</b> ve uçtan uca şifreli bağlantı denenir; verileriniz hiçbir sunucuya uğramaz.</p>
+  </section>
+
+  <!-- searching -->
+  <section id="viewSearching" class="view hidden">
+    <div class="card center">
+      <div id="hostBlock">
+        <p class="muted">Bu kodu diğer cihaza girin</p>
+        <div class="big-code" id="bigCode">— — —</div>
+        <button class="btn ghost small" id="btnCopyCode">Kodu kopyala</button>
+      </div>
+      <div id="joinBlock">
+        <p class="muted">Aranan kod</p>
+        <div class="big-code" id="joinCode">— — —</div>
+      </div>
+      <div class="searching">
+        <span class="spinner"></span>
+        <span id="searchDetail">Aranıyor…</span>
+      </div>
+      <button class="btn ghost" id="btnCancelSearch">İptal</button>
+    </div>
+  </section>
+
+  <!-- connected -->
+  <section id="viewConnected" class="view hidden">
+    <div class="card peer-card">
+      <div class="peer-avatar" id="peerAvatar">💻</div>
+      <div class="peer-info">
+        <div class="peer-name" id="peerName">—</div>
+        <div class="peer-meta"><span class="badge" id="peerVia">Yerel ağ</span> <span id="peerPlatform"></span></div>
+      </div>
+      <button class="btn ghost small" id="btnDisconnect">Bağlantıyı kes</button>
+    </div>
+
+    <div class="card">
+      <h3>Metin gönder</h3>
+      <textarea id="textInput" rows="3" placeholder="Metni yazın veya yapıştırın… (Ctrl+Enter ile gönderin)"></textarea>
+      <div class="row end">
+        <button class="btn ghost" id="btnPaste">Panodan yapıştır</button>
+        <button class="btn primary" id="btnSendText">Gönder</button>
+      </div>
+    </div>
+
+    <div class="card drop" id="dropZone">
+      <svg class="drop-icon" viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96ZM14 13v4h-4v-4H7l5-5 5 5h-3Z"/></svg>
+      <div class="drop-text">Dosya veya klasörleri buraya sürükleyin</div>
+      <div class="row center">
+        <button class="btn primary" id="btnFiles">Dosya gönder</button>
+        <button class="btn ghost" id="btnFolder">Klasör gönder</button>
+      </div>
+      <div class="queue muted" id="queueInfo"></div>
+      <input type="file" id="fileInput" multiple hidden>
+      <input type="file" id="folderInput" webkitdirectory multiple hidden>
+    </div>
+  </section>
+
+  <section id="activity" class="hidden">
+    <div class="activity-head">
+      <h3>Etkinlik</h3>
+      <div>
+        <button class="btn link" id="btnOpenFolder">Alınanlar klasörü</button>
+        <button class="btn link" id="btnClear">Temizle</button>
+      </div>
+    </div>
+    <ul id="items" class="items"></ul>
+  </section>
+</main>
+
+<dialog id="settingsDlg">
+  <form method="dialog" class="dlg">
+    <h2>Ayarlar</h2>
+    <label class="field">
+      <span>Cihaz adı</span>
+      <input id="setName" maxlength="64">
+    </label>
+    <fieldset class="field">
+      <legend>Alınan dosyalar nereye kaydedilsin?</legend>
+      <label class="radio"><input type="radio" name="recv" value="downloads"><span>Bu bilgisayarın İndirilenler klasörü</span></label>
+      <label class="radio" id="recvUsbRow"><input type="radio" name="recv" value="usb"><span>Programın yanındaki <b>Alinanlar</b> klasörü (USB bellek)</span></label>
+      <label class="radio"><input type="radio" name="recv" value="custom"><span>Başka bir klasör</span></label>
+      <div class="row">
+        <input id="setCustom" placeholder="Klasör yolu">
+        <button class="btn ghost small" id="btnBrowse" type="button">Gözat…</button>
+      </div>
+      <div class="muted small" id="recvNow"></div>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="setAutoCopy"><span>Gelen metni otomatik olarak panoya kopyala</span></label>
+    <label class="check"><input type="checkbox" id="setInternet"><span>İnternet üzerinden bağlantıya izin ver</span>
+      <span class="muted small">Farklı ağlardaki cihazlar BitTorrent DHT ağı üzerinden birbirini bulur ve doğrudan bağlanır. Kapalıyken yalnızca yerel ağ kullanılır.</span>
+    </label>
+    <label class="check"><input type="checkbox" id="setNotify"><span>Masaüstü bildirimleri göster</span></label>
+    <div class="row end">
+      <button class="btn ghost" value="cancel">Vazgeç</button>
+      <button class="btn primary" id="btnSaveSettings" value="save">Kaydet</button>
+    </div>
+    <div class="muted small" id="aboutLine"></div>
+  </form>
+</dialog>
+
+<div id="overlay" class="overlay hidden"><div class="card center"><h2 id="overlayTitle"></h2><p id="overlayText"></p></div></div>
+<div id="toasts" class="toasts"></div>
+</body>
+</html>
