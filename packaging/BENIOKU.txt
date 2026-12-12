@@ -15,7 +15,8 @@ takın ve kendi sisteminize uygun dosyayı açın:
 Program açılınca arayüz varsayılan tarayıcıda açılır. Tarayıcı sekmesini
 kapatırsanız programı yeniden açmanız yeterli; arayüz tekrar gelir.
 Programı kapatmak için arayüzün sağ üstündeki "Programı kapat" düğmesini
-kullanın (Windows'ta siyah konsol penceresini kapatmak da olur); ardından USB
+kullanın (Windows'ta siyah konsol penceresini kapatmak da olur; macOS'ta
+menü çubuğundaki FastShare simgesinden "FastShare'i kapat" da olur); ardından USB
 belleği güvenle çıkarabilirsiniz. Arayüz kapalıyken ve bağlantı yokken
 program 30 dakika sonra kendiliğinden kapanır.
 

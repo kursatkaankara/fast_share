@@ -52,7 +52,7 @@ Tüm sürümler: [Releases](https://github.com/kursatkaankara/fast_share/release
 
 2. USB'yi herhangi bir bilgisayara takın ve sisteminize uygun dosyayı açın:
    - **Windows:** `FastShare.exe`'ye çift tıklayın.
-   - **macOS:** `FastShare.app`'i açın. İlk açılışta "Apple … doğrulayamadı" uyarısı çıkarsa [aşağıdaki nota](#güvenlik-notları-ve-sınırlar) bakın.
+   - **macOS:** `FastShare.app`'i açın. İlk açılışta "Apple … doğrulayamadı" uyarısı çıkarsa [aşağıdaki nota](#güvenlik-notları-ve-sınırlar) bakın. FastShare çalışırken menü çubuğunda simgesi görünür; arayüzü yeniden açmak ya da programı kapatmak için bu simgeyi (veya `FastShare.app`'i tekrar açmayı) kullanabilirsiniz.
    - **Linux:** USB klasöründe bir terminal açıp `sh FastShare-Linux.sh` çalıştırın.
 3. Arayüz tarayıcıda açılır. **Kod oluştur** ya da **Kod gir → Bağlan**.
 

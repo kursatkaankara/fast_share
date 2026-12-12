@@ -268,6 +268,12 @@ func (a *app) handleShow(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	a.show()
+	writeJSON(w, ok())
+}
+
+// show opens the interface in the browser (at most once every 2 seconds).
+func (a *app) show() {
 	a.mu.Lock()
 	tooSoon := time.Since(a.lastShow) < 2*time.Second
 	if !tooSoon {
@@ -277,7 +283,6 @@ func (a *app) handleShow(w http.ResponseWriter, r *http.Request) {
 	if !tooSoon {
 		_ = openURL(a.uiURL())
 	}
-	writeJSON(w, ok())
 }
 
 func (a *app) clientCount() int {

@@ -19,7 +19,10 @@ Telefon ↔ bilgisayar ve bilgisayar ↔ bilgisayar arasında, kod ile eşleşip
 2. Diğer cihazda bu 6 haneli kodu girip **Bağlan**'a basın.
 3. Bağlanınca metin kutusundan metin, **Dosya gönder** ile dosya gönderin.
 
-### Bu sürümde yeni: Bluetooth modu
+### 1.1.1 düzeltmesi
+- macOS: FastShare arka planda çalışırken uygulamayı yeniden açmak "yanıt vermiyor" hatası veriyordu. Artık arayüz açılır. FastShare çalışırken menü çubuğunda simgesi görünür; buradan arayüzü açabilir ya da programı kapatabilirsiniz.
+
+### 1.1.0'da yeni: Bluetooth modu
 - Ana ekrandaki **Wi-Fi / İnternet | Bluetooth** seçicisiyle internet ve Wi-Fi olmadan, yakındaki cihazla Bluetooth üzerinden aktarım. Seçim hatırlanır.
 - Cihazlar **bir kez** kodla eşleştirilir; sonra kod gerekmez, açılışta kendiliğinden bağlanır. Eşleşmeler listeden kaldırılabilir.
 - macOS 13+ ve Android 10+ cihazlarda çalışır. Bluetooth, Wi-Fi'den çok daha yavaştır; büyük dosyalar için Wi-Fi modunu kullanın.

@@ -37,19 +37,25 @@ func main() {
 		return
 	}
 	setupConsole("FastShare")
+	// On macOS the main thread runs the application event loop (menu bar
+	// icon, reopening from Finder); the program itself runs beside it.
+	runMain(func() { run(*portableDir, *noBrowser, *port, *verbose) })
+}
 
-	if pingExisting(*port) {
+// run is the program: it returns when FastShare is closed.
+func run(portableDir string, noBrowser bool, port int, verbose bool) {
+	if pingExisting(port) {
 		fmt.Println("FastShare zaten çalışıyor; arayüz açılıyor…")
-		showExisting(*port)
+		showExisting(port)
 		time.Sleep(500 * time.Millisecond)
 		return
 	}
-	ln, uiPort, err := freeLoopbackListener(*port)
+	ln, uiPort, err := freeLoopbackListener(port)
 	if err != nil {
 		fatal("Yerel arayüz başlatılamadı: %v", err)
 	}
 
-	dir := *portableDir
+	dir := portableDir
 	if dir == "" {
 		dir = programDir()
 	}
@@ -61,7 +67,7 @@ func main() {
 	a := newApp(cfg, hex.EncodeToString(tok[:]), uiPort)
 
 	var logf func(string, ...any)
-	if *verbose {
+	if verbose {
 		logf = log.Printf
 	}
 	node, err := core.NewNode(core.Options{
@@ -80,6 +86,7 @@ func main() {
 		fatal("FastShare başlatılamadı: %v", err)
 	}
 	a.node = node
+	setGUIHandlers(a.show, a.quit)
 
 	srv := &http.Server{Handler: a.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -94,7 +101,7 @@ func main() {
 		fmt.Printf("Ayarlar: %s\n", cfg.dataDir())
 	}
 	fmt.Println("Kapatmak için arayüzün sağ üstündeki \"Programı kapat\" düğmesini kullanın veya bu pencereyi kapatın.")
-	if !*noBrowser {
+	if !noBrowser {
 		if err := openURL(a.uiURL()); err != nil {
 			fmt.Printf("Tarayıcı açılamadı. Şu adresi açın: %s\n", a.uiURL())
 		}
