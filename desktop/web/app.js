@@ -88,7 +88,7 @@ function renderState() {
 }
 
 const btNotes = {
-  unsupported: 'Bluetooth bu cihazda kullanılamıyor. Bluetooth modu macOS 12 ve sonrası ile Android 10 ve sonrasında çalışır.',
+  unsupported: 'Bluetooth bu cihazda kullanılamıyor. Bluetooth modu macOS 13 ve sonrası ile Android 10 ve sonrasında çalışır.',
   starting: 'Bluetooth başlatılıyor… macOS izin isterse "İzin Ver"i seçin.',
   off: 'Bluetooth kapalı. Bluetooth\'u açın; FastShare kendiliğinden devam eder.',
   unauthorized: 'FastShare\'in Bluetooth izni yok: Sistem Ayarları → Gizlilik ve Güvenlik → Bluetooth bölümünde FastShare\'i açın, ardından FastShare\'i kapatıp yeniden açın.',

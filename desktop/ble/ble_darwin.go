@@ -3,8 +3,8 @@
 package ble
 
 /*
-#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=12.0
-#cgo LDFLAGS: -framework Foundation -framework CoreBluetooth -mmacosx-version-min=12.0
+#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=13.0
+#cgo LDFLAGS: -framework Foundation -framework CoreBluetooth -mmacosx-version-min=13.0
 
 #import <Foundation/Foundation.h>
 #import <CoreBluetooth/CoreBluetooth.h>

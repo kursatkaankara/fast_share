@@ -22,8 +22,8 @@ Telefon ↔ bilgisayar ve bilgisayar ↔ bilgisayar arasında, kod ile eşleşip
 ### Bu sürümde yeni: Bluetooth modu
 - Ana ekrandaki **Wi-Fi / İnternet | Bluetooth** seçicisiyle internet ve Wi-Fi olmadan, yakındaki cihazla Bluetooth üzerinden aktarım. Seçim hatırlanır.
 - Cihazlar **bir kez** kodla eşleştirilir; sonra kod gerekmez, açılışta kendiliğinden bağlanır. Eşleşmeler listeden kaldırılabilir.
-- macOS 12+ ve Android 10+ cihazlarda çalışır. Bluetooth, Wi-Fi'den çok daha yavaştır; büyük dosyalar için Wi-Fi modunu kullanın.
-- macOS sürümü artık macOS 12 veya üstünü gerektirir.
+- macOS 13+ ve Android 10+ cihazlarda çalışır. Bluetooth, Wi-Fi'den çok daha yavaştır; büyük dosyalar için Wi-Fi modunu kullanın.
+- macOS sürümü artık macOS 13 (Ventura) veya üstünü gerektirir.
 
 > **macOS:** Zip bir Mac'te indirildiyse ilk açılışta "Apple … doğrulayamadı" uyarısı çıkar. Bir kez Terminal'de `xattr -dr com.apple.quarantine ` yazıp (sonda boşlukla) `FastShare.app`'i Terminal'e sürükleyin ve Enter'a basın. Ayrıntılar `BENIOKU.txt` içinde.
 

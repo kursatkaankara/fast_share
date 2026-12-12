@@ -44,7 +44,7 @@ Seçim hatırlanır; siz değiştirene kadar Bluetooth kullanılır.
 3. Sonraki seferlerde kod gerekmez: program açılınca eşleşmiş cihaz
    kendiliğinden aranır; bulunamazsa "Bağlan"a basın.
 
-Yalnızca macOS 12 ve sonrası ile Android 10 ve sonrasında çalışır (Windows ve
+Yalnızca macOS 13 ve sonrası ile Android 10 ve sonrasında çalışır (Windows ve
 Linux sürümlerinde Bluetooth modu yoktur). Bluetooth, Wi-Fi'den çok daha
 yavaştır; büyük dosyalar için Wi-Fi modunu kullanın. Mac'te ilk seferde
 Bluetooth izni sorulur; "İzin Ver" deyin. Sonradan açmak için: Sistem

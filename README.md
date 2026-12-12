@@ -33,7 +33,7 @@ Tüm sürümler: [Releases](https://github.com/kursatkaankara/fast_share/release
 - **Taşınabilir:** Tek dosya, kurulum yok, ek kütüphane yok. Ayarlar USB'de (`FastShare-Data`) durur.
 - **Android:** "Paylaş" menüsünden doğrudan FastShare'e gönderme, arka planda süren aktarımlar, bildirimler.
 - **Koptuğunda yeniden bağlanır:** Wi-Fi değişse ya da bağlantı kopsa aynı kodla kendiliğinden yeniden bağlanır.
-- **Bluetooth modu (internetsiz):** İnternet ya da Wi-Fi olmadan, yakındaki cihazla Bluetooth üzerinden aktarım. Cihazlar bir kez kodla eşleştirilir; sonraki bağlantılarda kod gerekmez. macOS 12+ ve Android 10+ cihazlarda çalışır.
+- **Bluetooth modu (internetsiz):** İnternet ya da Wi-Fi olmadan, yakındaki cihazla Bluetooth üzerinden aktarım. Cihazlar bir kez kodla eşleştirilir; sonraki bağlantılarda kod gerekmez. macOS 13+ ve Android 10+ cihazlarda çalışır.
 
 ## Kullanım
 
@@ -76,7 +76,7 @@ Ana ekrandaki **Wi-Fi / İnternet | Bluetooth** seçicisiyle bağlantı yöntemi
 4. Bir eşleşmeyi listeden **Kaldır** ile silebilirsiniz.
 
 Notlar:
-- Desteklenen cihazlar: **macOS 12 ve sonrası**, **Android 10 ve sonrası** (Bluetooth LE). Windows ve Linux sürümlerinde Bluetooth modu yoktur.
+- Desteklenen cihazlar: **macOS 13 ve sonrası**, **Android 10 ve sonrası** (Bluetooth LE). Windows ve Linux sürümlerinde Bluetooth modu yoktur.
 - Bluetooth, Wi-Fi'den çok daha yavaştır (hız cihaza göre değişir, genellikle saniyede birkaç yüz KB'ı geçmez). Metin ve küçük dosyalar için uygundur; büyük dosyalar için Wi-Fi modunu kullanın.
 - Cihazlar birkaç metre içinde olmalıdır. Diğer cihazda FastShare açık ve Bluetooth modu seçili olmalıdır.
 - Android 10 ve 11'de Bluetooth ile cihaz bulmak için konum izni ve **Konum** açık olmalıdır (Android'in kuralı; FastShare konum bilgisi kullanmaz).
