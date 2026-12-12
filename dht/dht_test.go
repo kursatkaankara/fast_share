@@ -46,7 +46,7 @@ type client struct {
 }
 
 func newClient(t *testing.T, bootstrap []string) *client {
-	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	c, err := listenTestUDP()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,8 @@ func TestRendezvous(t *testing.T) {
 	b.d.GetPeers(ctx, ih, false, func(p netip.AddrPort) { found <- p })
 	select {
 	case p := <-found:
-		want := a.conn.LocalAddr().(*net.UDPAddr).AddrPort()
+		// a listens on every address and reaches the fake nodes over 127.0.0.1.
+		want := netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), uint16(a.conn.LocalAddr().(*net.UDPAddr).Port))
 		if p != want {
 			t.Fatalf("found %v, want %v", p, want)
 		}

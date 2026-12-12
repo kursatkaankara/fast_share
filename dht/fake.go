@@ -23,16 +23,17 @@ type fakeNode struct {
 	addr netip.AddrPort
 }
 
-// NewFakeNetwork starts n fake DHT nodes on 127.0.0.1.
+// NewFakeNetwork starts n fake DHT nodes reachable at 127.0.0.1.
 func NewFakeNetwork(n int) (*FakeNetwork, error) {
 	f := &FakeNetwork{peers: map[ID]map[netip.AddrPort]bool{}}
 	for i := 0; i < n; i++ {
-		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		c, err := listenTestUDP()
 		if err != nil {
 			f.Close()
 			return nil, err
 		}
-		fn := &fakeNode{conn: c, addr: c.LocalAddr().(*net.UDPAddr).AddrPort()}
+		port := uint16(c.LocalAddr().(*net.UDPAddr).Port)
+		fn := &fakeNode{conn: c, addr: netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), port)}
 		_, _ = rand.Read(fn.id[:])
 		f.nodes = append(f.nodes, fn)
 	}
@@ -40,6 +41,24 @@ func NewFakeNetwork(n int) (*FakeNetwork, error) {
 		go f.serve(fn)
 	}
 	return f, nil
+}
+
+// listenTestUDP opens a UDP socket on every address, the way the program
+// itself does (dual-stack [::]:0, or 0.0.0.0:0 without IPv6), and is
+// reached at 127.0.0.1.
+//
+// Binding 127.0.0.1:0 instead is not safe: macOS hands out to a dual-stack
+// wildcard socket a port that a 127.0.0.1 socket already holds, and then
+// delivers packets sent to 127.0.0.1 on that port to the more specific
+// socket. A fake node sharing a port with a test node stole the DHT replies
+// meant for it, and the test node never found anybody. Two wildcard sockets
+// can never share a port, so the kernel avoids that.
+func listenTestUDP() (*net.UDPConn, error) {
+	c, err := net.ListenUDP("udp", &net.UDPAddr{})
+	if err != nil {
+		c, err = net.ListenUDP("udp4", &net.UDPAddr{})
+	}
+	return c, err
 }
 
 // Bootstrap returns the address of the first node, as host:port.
@@ -77,6 +96,8 @@ func (f *FakeNetwork) serve(n *fakeNode) {
 		if err != nil {
 			return
 		}
+		// A dual-stack socket reports IPv4 senders as ::ffff:a.b.c.d.
+		from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 		v, err := bdecode(buf[:l])
 		if err != nil {
 			continue
@@ -117,7 +138,7 @@ func (f *FakeNetwork) serve(n *fakeNode) {
 			if f.peers[ih] == nil {
 				f.peers[ih] = map[netip.AddrPort]bool{}
 			}
-			f.peers[ih][netip.AddrPortFrom(from.Addr().Unmap(), port)] = true
+			f.peers[ih][netip.AddrPortFrom(from.Addr(), port)] = true
 			f.mu.Unlock()
 		default:
 			continue
