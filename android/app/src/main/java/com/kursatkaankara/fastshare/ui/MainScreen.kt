@@ -1,6 +1,8 @@
 package com.kursatkaankara.fastshare.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +40,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -74,8 +80,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kursatkaankara.fastshare.BtSupport
 import com.kursatkaankara.fastshare.Core
 import com.kursatkaankara.fastshare.Item
+import com.kursatkaankara.fastshare.PairedDevice
 import com.kursatkaankara.fastshare.Storage
 import com.kursatkaankara.fastshare.TextItem
 import com.kursatkaankara.fastshare.TransferItem
@@ -113,6 +121,16 @@ fun MainScreen() {
     }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         Core.sendUris(uris)
+    }
+    val ctx = LocalContext.current
+    val btPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        Core.refreshBluetooth()
+        if (res.values.any { !it }) {
+            Core.message("Bluetooth izni verilmedi. Ayarlar → Uygulamalar → FastShare → İzinler bölümünden verebilirsiniz.")
+        }
+    }
+    val askBluetooth = {
+        if (!BtSupport.hasPermissions(ctx)) btPermissions.launch(BtSupport.permissions())
     }
 
     Scaffold(
@@ -152,11 +170,34 @@ fun MainScreen() {
             Core.initError?.let { err ->
                 item { InfoCard("FastShare başlatılamadı: $err", error = true) }
             }
+            if (state.idle) {
+                item {
+                    ModeSelector(state) {
+                        Core.setTransport("bluetooth")
+                        if (state.btSupported) askBluetooth()
+                    }
+                }
+            }
+            if (state.idle && state.bluetoothMode) {
+                bluetoothNote(state, ctx, askBluetooth)?.let { note ->
+                    item {
+                        InfoCard(note.text, error = note.error) {
+                            note.action?.let { (label, act) ->
+                                TextButton(onClick = act) { Text(label) }
+                            }
+                        }
+                    }
+                }
+                if (state.bluetooth != "unsupported") {
+                    item { PairedCard(state) }
+                }
+            }
             item {
                 when {
                     state.connected -> ConnectedCard(state)
                     state.searching -> SearchingCard(state)
-                    else -> PairCard()
+                    state.bluetoothMode && state.bluetooth == "unsupported" -> {}
+                    else -> PairCard(state)
                 }
             }
             if (pending.isNotEmpty() && !state.connected) {
@@ -264,8 +305,119 @@ private val codeStyle = TextStyle(
     textAlign = TextAlign.Center,
 )
 
+private class Note(val text: String, val error: Boolean = false, val action: Pair<String, () -> Unit>? = null)
+
+private fun bluetoothNote(state: UiState, ctx: android.content.Context, askPermission: () -> Unit): Note? {
+    fun open(action: String) = {
+        try {
+            ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (ignored: ActivityNotFoundException) {
+            Core.message("Ayarlar açılamadı")
+        }
+    }
+    return when (state.bluetooth) {
+        "unsupported" -> Note(
+            "Bu cihaz Bluetooth modunu desteklemiyor. Bluetooth modu için Android 10 veya üstü ve Bluetooth LE gerekir.",
+            error = true,
+        )
+        "unauthorized" -> Note(
+            "Bluetooth modu için \"Yakındaki cihazlar\" izni gerekiyor (Android 11 ve öncesinde \"Konum\").",
+            error = true,
+            action = "İzin ver" to askPermission,
+        )
+        "off" -> Note("Bluetooth kapalı. Açtığınızda FastShare kendiliğinden devam eder.", action = "Bluetooth'u aç" to open(Settings.ACTION_BLUETOOTH_SETTINGS))
+        "starting" -> Note("Bluetooth başlatılıyor…")
+        else -> if (BtSupport.locationNeededButOff(ctx)) {
+            Note(
+                "Android 11 ve öncesinde Bluetooth ile cihaz bulmak için Konum açık olmalı.",
+                action = "Konumu aç" to open(Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+            )
+        } else {
+            null
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PairCard() {
+private fun ModeSelector(state: UiState, onBluetooth: () -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SegmentedButton(
+            selected = !state.bluetoothMode,
+            onClick = { if (state.bluetoothMode) Core.setTransport("network") },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+        ) { Text("Wi-Fi / İnternet") }
+        SegmentedButton(
+            selected = state.bluetoothMode,
+            onClick = { if (!state.bluetoothMode) onBluetooth() },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+        ) { Text("Bluetooth") }
+    }
+}
+
+private val dateFormat = SimpleDateFormat("d MMM", Locale.forLanguageTag("tr"))
+
+private fun seenText(ms: Long): String {
+    if (ms <= 0) return ""
+    val d = Date(ms)
+    val today = SimpleDateFormat("yyyyMMdd", Locale.ROOT)
+    return if (today.format(d) == today.format(Date())) "bugün " + timeFormat.format(d) else dateFormat.format(d)
+}
+
+@Composable
+private fun PairedCard(state: UiState) {
+    var forget by remember { mutableStateOf<PairedDevice?>(null) }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Eşleşmiş cihazlar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (state.paired.isNotEmpty()) {
+                Button(onClick = { Core.connectPaired() }, enabled = state.bluetooth == "on") { Text("Bağlan") }
+            }
+        }
+        if (state.paired.isEmpty()) {
+            Text(
+                "Henüz eşleşmiş cihaz yok. İki cihazı aşağıdan bir kez kodla eşleştirin; sonraki bağlantılarda kod gerekmez.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        state.paired.forEachIndexed { i, d ->
+            if (i > 0) HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RowIcon(if (d.platform == "android") "📱" else "💻", false)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(d.name.ifBlank { "Cihaz" }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val seen = seenText(if (d.lastSeen > 0) d.lastSeen else d.added)
+                    Text(
+                        platformLabel(d.platform) + if (seen.isNotEmpty()) " · son bağlantı $seen" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { forget = d }) { Text("Kaldır") }
+            }
+        }
+    }
+    forget?.let { d ->
+        AlertDialog(
+            onDismissRequest = { forget = null },
+            title = { Text("Eşleşme kaldırılsın mı?") },
+            text = { Text("\"${d.name}\" ile tekrar bağlanmak için cihazları yeniden kodla eşleştirmeniz gerekir.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    Core.forgetDevice(d.id)
+                    forget = null
+                }) { Text("Kaldır") }
+            },
+            dismissButton = { TextButton(onClick = { forget = null }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@Composable
+private fun PairCard(state: UiState) {
     var code by rememberSaveable { mutableStateOf("") }
     val join = {
         if (code.length == 6) {
@@ -274,9 +426,17 @@ private fun PairCard() {
         }
     }
     SectionCard {
-        Text("Eşleştir", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
-            "Bir cihazda kod oluşturun, diğerinde bu kodu girin. Aynı Wi-Fi'daki cihazlar anında, farklı ağlardakiler internet üzerinden doğrudan bağlanır.",
+            if (state.bluetoothMode) "Yeni cihaz eşleştir" else "Eşleştir",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            if (state.bluetoothMode) {
+                "Bir cihazda kod oluşturun, diğerinde bu kodu girin. Bluetooth ile internet ve Wi-Fi olmadan bağlanılır; cihazlar birkaç metre içinde olmalı. Eşleştirme bir kez yapılır."
+            } else {
+                "Bir cihazda kod oluşturun, diğerinde bu kodu girin. Aynı Wi-Fi'daki cihazlar anında, farklı ağlardakiler internet üzerinden doğrudan bağlanır."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -314,20 +474,37 @@ private fun SearchingCard(state: UiState) {
     SectionCard {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (state.role == "host") "Bu kodu diğer cihaza girin" else "Aranan kod",
+                when (state.role) {
+                    "host" -> "Bu kodu diğer cihaza girin"
+                    "paired" -> "Eşleşmiş cihaz Bluetooth ile aranıyor"
+                    else -> "Aranan kod"
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                formatCode(state.code),
-                style = TextStyle(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 46.sp,
-                    letterSpacing = 6.sp,
-                    brush = Brush.linearGradient(listOf(Indigo, Cyan)),
-                ),
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
+            if (state.role == "paired") {
+                Text(
+                    state.paired.joinToString(" · ") { it.name },
+                    style = TextStyle(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                        textAlign = TextAlign.Center,
+                        brush = Brush.linearGradient(listOf(Indigo, Cyan)),
+                    ),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                Text(
+                    formatCode(state.code),
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 46.sp,
+                        letterSpacing = 6.sp,
+                        brush = Brush.linearGradient(listOf(Indigo, Cyan)),
+                    ),
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
             if (state.role == "host") {
                 TextButton(onClick = {
                     Core.copyToClipboard(state.code)
@@ -372,11 +549,19 @@ private fun ConnectedCard(state: UiState) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val via = if (state.via == "lan") "Yerel ağ" else "İnternet · doğrudan"
+                val via = when (state.via) {
+                    "lan" -> "Yerel ağ"
+                    "bluetooth" -> "Bluetooth"
+                    else -> "İnternet · doğrudan"
+                }
                 Text(
                     "$via · ${platformLabel(peer?.platform ?: "")}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (state.via == "lan") Ok else Cyan,
+                    color = when (state.via) {
+                        "lan" -> Ok
+                        "bluetooth" -> Indigo
+                        else -> Cyan
+                    },
                 )
             }
             TextButton(onClick = { Core.stop() }) { Text("Bağlantıyı kes") }

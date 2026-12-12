@@ -27,10 +27,18 @@ type StateInfo struct {
 	Detail       string    `json:"detail,omitempty"`
 	Reconnecting bool      `json:"reconnecting,omitempty"`
 	Peer         *PeerInfo `json:"peer,omitempty"`
-	Via          string    `json:"via,omitempty"` // lan | internet
+	Via          string    `json:"via,omitempty"` // lan | internet | bluetooth
 	Remote       string    `json:"remote,omitempty"`
 	DeviceName   string    `json:"deviceName"`
 	Internet     bool      `json:"internet"`
+	// Transport is "network" or "bluetooth".
+	Transport string `json:"transport"`
+	// Bluetooth is the adapter state in Bluetooth mode (BTOn, BTOff, ...).
+	Bluetooth string `json:"bluetooth,omitempty"`
+	// BTSupported tells whether this build has Bluetooth support.
+	BTSupported bool `json:"btSupported"`
+	// Paired lists the devices paired over Bluetooth.
+	Paired []PairedInfo `json:"paired"`
 }
 
 // TextInfo is a text message sent or received.

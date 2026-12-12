@@ -94,10 +94,13 @@ func quicConfig() *quic.Config {
 
 const exporterLabel = "EXPORTER-fastshare-pake"
 
-// tlsRaw is a TLS-over-TCP connection (used on the local network).
+// tlsRaw is a TLS connection over TCP (local network) or over a Bluetooth
+// L2CAP channel.
 type tlsRaw struct {
 	*tls.Conn
 	isInit bool
+	kind   string // "" (local network) or "bluetooth"
+	name   string // remote device name for Bluetooth
 }
 
 func (t *tlsRaw) exporter() ([]byte, error) {
@@ -105,8 +108,20 @@ func (t *tlsRaw) exporter() ([]byte, error) {
 	return cs.ExportKeyingMaterial(exporterLabel, nil, 32)
 }
 func (t *tlsRaw) initiator() bool { return t.isInit }
-func (t *tlsRaw) via() string     { return "lan" }
-func (t *tlsRaw) remote() string  { return t.RemoteAddr().String() }
+
+func (t *tlsRaw) via() string {
+	if t.kind != "" {
+		return t.kind
+	}
+	return "lan"
+}
+
+func (t *tlsRaw) remote() string {
+	if t.kind != "" {
+		return t.name
+	}
+	return t.RemoteAddr().String()
+}
 
 // quicRaw is a single bidirectional QUIC stream (used over the Internet).
 type quicRaw struct {

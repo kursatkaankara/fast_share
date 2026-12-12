@@ -251,7 +251,7 @@ func (l *lanDiscovery) handle(pkt []byte, from netip.AddrPort) {
 		return
 	}
 	s := l.n.currentSearch()
-	if s == nil || !s.isReady() || !bytes.Equal(tag, s.keys.lanTag[:]) {
+	if s == nil || s.bt || !s.isReady() || !bytes.Equal(tag, s.keys.lanTag[:]) {
 		return
 	}
 	ip := from.Addr().Unmap()

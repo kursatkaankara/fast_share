@@ -21,7 +21,9 @@ class MainActivity : ComponentActivity() {
         var visible = false
     }
 
-    private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Core.refreshBluetooth()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,20 +48,29 @@ class MainActivity : ComponentActivity() {
         visible = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Permissions, Bluetooth or Location may have been changed in Settings.
+        Core.refreshBluetooth()
+    }
+
     override fun onStop() {
         visible = false
         super.onStop()
     }
 
     private fun askPermissions() {
-        val perm = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.POST_NOTIFICATIONS
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> Manifest.permission.WRITE_EXTERNAL_STORAGE
-            else -> return
+        val wanted = mutableListOf<String>()
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> wanted += Manifest.permission.POST_NOTIFICATIONS
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> wanted += Manifest.permission.WRITE_EXTERNAL_STORAGE
         }
-        if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
-            permissionRequest.launch(perm)
-        }
+        // One request for everything: a second request at the same time
+        // would be dropped.
+        val st = Core.state.value
+        if (st.bluetoothMode && st.btSupported) wanted += BtSupport.permissions()
+        val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) permissionRequest.launch(missing.toTypedArray())
     }
 
     /** Files and text shared from other apps ("Paylaş" → FastShare). */

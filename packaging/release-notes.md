@@ -7,7 +7,7 @@ Telefon ↔ bilgisayar ve bilgisayar ↔ bilgisayar arasında, kod ile eşleşip
 | Dosya | Ne için |
 |---|---|
 | **FastShare-USB.zip** | Taşınabilir paket: Windows, macOS ve Linux sürümleri bir arada. Zip'i USB belleğe açın; hangi bilgisayara takarsanız oradaki dosyayı çalıştırın. |
-| **FastShare.apk** | Android uygulaması (Android 7.0 ve üzeri). |
+| **FastShare.apk** | Android uygulaması (Android 7.0 ve üzeri; Bluetooth modu için 10 ve üzeri). |
 | FastShare-Windows.exe | Yalnızca Windows (64 bit) programı. |
 | FastShare-Windows-ARM64.exe | Windows on ARM için. |
 | FastShare-macOS.zip | Yalnızca macOS uygulaması (Apple Silicon + Intel). |
@@ -18,6 +18,12 @@ Telefon ↔ bilgisayar ve bilgisayar ↔ bilgisayar arasında, kod ile eşleşip
 1. Bir cihazda **Kod oluştur**'a basın.
 2. Diğer cihazda bu 6 haneli kodu girip **Bağlan**'a basın.
 3. Bağlanınca metin kutusundan metin, **Dosya gönder** ile dosya gönderin.
+
+### Bu sürümde yeni: Bluetooth modu
+- Ana ekrandaki **Wi-Fi / İnternet | Bluetooth** seçicisiyle internet ve Wi-Fi olmadan, yakındaki cihazla Bluetooth üzerinden aktarım. Seçim hatırlanır.
+- Cihazlar **bir kez** kodla eşleştirilir; sonra kod gerekmez, açılışta kendiliğinden bağlanır. Eşleşmeler listeden kaldırılabilir.
+- macOS 12+ ve Android 10+ cihazlarda çalışır. Bluetooth, Wi-Fi'den çok daha yavaştır; büyük dosyalar için Wi-Fi modunu kullanın.
+- macOS sürümü artık macOS 12 veya üstünü gerektirir.
 
 > **macOS:** Zip bir Mac'te indirildiyse ilk açılışta "Apple … doğrulayamadı" uyarısı çıkar. Bir kez Terminal'de `xattr -dr com.apple.quarantine ` yazıp (sonda boşlukla) `FastShare.app`'i Terminal'e sürükleyin ve Enter'a basın. Ayrıntılar `BENIOKU.txt` içinde.
 

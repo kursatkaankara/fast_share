@@ -21,12 +21,14 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>11.0</string>
+	<string>12.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>FastShare, aynı ağdaki cihazları bulmak ve onlarla dosya paylaşmak için yerel ağı kullanır.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>FastShare, Bluetooth modunda internet veya Wi-Fi olmadan yakındaki eşleşmiş cihazlarla dosya paylaşmak için Bluetooth'u kullanır.</string>
 </dict>
 </plist>

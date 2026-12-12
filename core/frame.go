@@ -21,6 +21,8 @@ const (
 	frInfo      byte = 0x04 // device info (JSON)
 	frDecision  byte = 0x05 // arbiter decision: 1 accept, 0 reject
 	frPakeFail  byte = 0x06 // the initiator could not verify the responder
+	frBTHello   byte = 0x07 // Bluetooth: what the connection is for (JSON)
+	frBTAccept  byte = 0x08 // Bluetooth: answer to frBTHello (JSON)
 	frPing      byte = 0x10
 	frPong      byte = 0x11
 	frBye       byte = 0x12

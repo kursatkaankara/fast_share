@@ -151,6 +151,47 @@ main { max-width: 780px; margin: 0 auto; padding: 22px 16px 60px; }
   background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok);
 }
 .badge.inet { background: color-mix(in srgb, var(--primary-2) 18%, transparent); color: var(--primary-2); }
+.badge.bt { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); }
+
+.mode-row { display: flex; justify-content: center; margin: 0 0 18px; }
+.seg {
+  display: inline-flex; padding: 4px; gap: 4px; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.seg-btn {
+  font: inherit; font-weight: 600; font-size: 14px;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 16px; border-radius: 10px; border: 0; cursor: pointer;
+  background: transparent; color: var(--muted);
+}
+.seg-btn svg { width: 17px; height: 17px; fill: currentColor; }
+.seg-btn:hover:not(.on) { color: var(--text); }
+.seg-btn.on { background: linear-gradient(135deg, var(--primary), var(--primary-2)); color: var(--primary-text); }
+.section-title { margin: 22px 4px 10px; font-size: 15px; color: var(--muted); font-weight: 600; }
+.paired-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.paired-head h3 { margin: 0; }
+.paired { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.paired:empty { display: none; }
+.paired-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.paired-item:first-child { border-top: 0; }
+.paired-item .body { flex: 1; min-width: 0; }
+.paired-item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paired-item .sub { color: var(--muted); font-size: 12.5px; }
+.paired-ic {
+  flex: none; width: 36px; height: 36px; border-radius: 10px;
+  display: grid; place-items: center; font-size: 17px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+#pairedEmpty { margin: 4px 0 0; }
+#btNote { margin: 0 0 16px; }
+.bt-mark {
+  width: 64px; height: 64px; margin: 4px auto 8px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  animation: pulse 1.6s infinite;
+}
+.bt-mark svg { width: 32px; height: 32px; fill: var(--primary); }
+.paired-names { font-weight: 700; font-size: 18px; margin-bottom: 4px; }
 
 textarea, input:not([type]), input[type=text] {
   font: inherit; width: 100%;

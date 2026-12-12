@@ -145,7 +145,9 @@ jobs:
           go-version-file: go.mod
       - name: Derle (Apple Silicon + Intel)
         env:
-          CGO_ENABLED: "0"
+          # cgo is needed for the CoreBluetooth driver (Bluetooth mode).
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: |
           mkdir -p build
           LDFLAGS="-s -w -X main.version=$V"
@@ -154,6 +156,8 @@ jobs:
           lipo -create -output build/fastshare build/fastshare-arm64 build/fastshare-amd64
           lipo -info build/fastshare
           build/fastshare --version
+          # The Bluetooth driver must be linked in.
+          otool -L build/fastshare | grep -q CoreBluetooth
       - name: FastShare.app paketi
         run: |
           APP=build/FastShare.app

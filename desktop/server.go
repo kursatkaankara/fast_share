@@ -167,6 +167,15 @@ func (a *app) routes() http.Handler {
 	api("POST /api/generate", a.handleGenerate)
 	api("POST /api/join", a.handleJoin)
 	api("POST /api/stop", func(w http.ResponseWriter, r *http.Request) { a.node.Stop(); writeJSON(w, ok()) })
+	api("POST /api/transport", a.handleTransport)
+	api("POST /api/connect-paired", func(w http.ResponseWriter, r *http.Request) {
+		if err := a.node.ConnectPaired(); err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, ok())
+	})
+	api("POST /api/forget", a.handleForget)
 	api("POST /api/text", a.handleText)
 	api("POST /api/send", a.handleSend)
 	api("POST /api/cancel", a.handleCancel)
@@ -510,6 +519,38 @@ func (a *app) handleSettings(w http.ResponseWriter, r *http.Request) {
 	view := a.settingsView()
 	a.broadcast(map[string]any{"type": "settings", "settings": view})
 	writeJSON(w, map[string]any{"ok": true, "settings": view})
+}
+
+// handleTransport switches between the network and Bluetooth and remembers
+// the choice.
+func (a *app) handleTransport(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Transport string `json:"transport"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if err := a.node.SetTransport(req.Transport); err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.cfg.update(func(s *Settings) { s.Transport = req.Transport })
+	view := a.settingsView()
+	a.broadcast(map[string]any{"type": "settings", "settings": view})
+	writeJSON(w, map[string]any{"ok": true, "settings": view})
+}
+
+func (a *app) handleForget(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.node.ForgetDevice(req.ID)
+	writeJSON(w, ok())
 }
 
 func (a *app) handlePickFolder(w http.ResponseWriter, r *http.Request) {

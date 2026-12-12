@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/kursatkaankara/fast_share/core"
 )
 
 // Receive modes.
@@ -23,6 +25,10 @@ type Settings struct {
 	CustomDir   string `json:"customDir"`
 	AutoCopy    bool   `json:"autoCopy"`
 	Internet    bool   `json:"internet"`
+	// Transport is the connection method chosen by the user: "network"
+	// (local network and Internet) or "bluetooth". It is kept until the
+	// user changes it.
+	Transport string `json:"transport"`
 }
 
 type config struct {
@@ -105,6 +111,9 @@ func loadConfig(portableDir string) *config {
 	}
 	if c.s.ReceiveMode == recvPortable && !c.portable {
 		c.s.ReceiveMode = recvDownloads
+	}
+	if c.s.Transport != core.TransportBluetooth {
+		c.s.Transport = core.TransportNetwork
 	}
 	return c
 }

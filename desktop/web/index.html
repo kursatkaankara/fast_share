@@ -31,7 +31,33 @@
 <main>
   <!-- not connected -->
   <section id="viewIdle" class="view hidden">
-    <div class="pair-grid">
+    <div class="mode-row">
+      <div class="seg" role="radiogroup" aria-label="Bağlantı yöntemi">
+        <button type="button" class="seg-btn" id="modeNetwork" role="radio" data-mode="network">
+          <svg viewBox="0 0 24 24"><path d="M12 21 1 9.2A16.2 16.2 0 0 1 12 5c4.2 0 8 1.6 11 4.2L12 21Zm0-3.2 7.9-8.5A13.4 13.4 0 0 0 12 7c-2.9 0-5.6.9-7.9 2.3L12 17.8Z"/></svg>
+          Wi-Fi / İnternet
+        </button>
+        <button type="button" class="seg-btn" id="modeBluetooth" role="radio" data-mode="bluetooth">
+          <svg viewBox="0 0 24 24"><path d="m17.7 7.7-5.7-5.7h-1v7.6L6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l4.6-4.6V22h1l5.7-5.7-4.3-4.3 4.3-4.3ZM13 5.8l1.9 1.9L13 9.6V5.8Zm1.9 10.5L13 18.2v-3.8l1.9 1.9Z"/></svg>
+          Bluetooth
+        </button>
+      </div>
+    </div>
+
+    <div id="btPanel" class="hidden">
+      <div class="note" id="btNote"></div>
+      <div class="card" id="pairedCard">
+        <div class="paired-head">
+          <h3>Eşleşmiş cihazlar</h3>
+          <button class="btn primary" id="btnConnectPaired">Bağlan</button>
+        </div>
+        <ul class="paired" id="pairedList"></ul>
+        <p class="muted small" id="pairedEmpty">Henüz eşleşmiş cihaz yok. Aşağıdan iki cihazı bir kez kodla eşleştirin; sonraki bağlantılarda kod gerekmez.</p>
+      </div>
+      <h3 class="section-title" id="pairTitle">Yeni cihaz eşleştir</h3>
+    </div>
+
+    <div class="pair-grid" id="pairGrid">
       <div class="card pair-card">
         <div class="card-icon">#</div>
         <h2>Kod oluştur</h2>
@@ -48,7 +74,8 @@
         </form>
       </div>
     </div>
-    <p class="hint">Aynı Wi-Fi ağındaki cihazlar anında bulunur. Farklı ağlardaki cihazlar arasında internet üzerinden <b>doğrudan</b> ve uçtan uca şifreli bağlantı denenir; verileriniz hiçbir sunucuya uğramaz.</p>
+    <p class="hint" id="hintNetwork">Aynı Wi-Fi ağındaki cihazlar anında bulunur. Farklı ağlardaki cihazlar arasında internet üzerinden <b>doğrudan</b> ve uçtan uca şifreli bağlantı denenir; verileriniz hiçbir sunucuya uğramaz.</p>
+    <p class="hint hidden" id="hintBluetooth">Bluetooth modunda internet ya da Wi-Fi gerekmez; cihazlar birkaç metre içinde olmalıdır. Bağlantı uçtan uca şifrelidir. Bluetooth, Wi-Fi'den çok daha yavaştır; büyük dosyalar için Wi-Fi modunu tercih edin.</p>
   </section>
 
   <!-- searching -->
@@ -62,6 +89,13 @@
       <div id="joinBlock">
         <p class="muted">Aranan kod</p>
         <div class="big-code" id="joinCode">— — —</div>
+      </div>
+      <div id="pairedBlock">
+        <div class="bt-mark">
+          <svg viewBox="0 0 24 24"><path d="m17.7 7.7-5.7-5.7h-1v7.6L6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l4.6-4.6V22h1l5.7-5.7-4.3-4.3 4.3-4.3ZM13 5.8l1.9 1.9L13 9.6V5.8Zm1.9 10.5L13 18.2v-3.8l1.9 1.9Z"/></svg>
+        </div>
+        <p class="muted">Eşleşmiş cihaz aranıyor</p>
+        <div class="paired-names" id="pairedNames"></div>
       </div>
       <div class="searching">
         <span class="spinner"></span>

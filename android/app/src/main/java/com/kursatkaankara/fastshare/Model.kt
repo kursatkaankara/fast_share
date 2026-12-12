@@ -4,6 +4,9 @@ import org.json.JSONObject
 
 data class Peer(val name: String, val platform: String)
 
+/** A device paired over Bluetooth. */
+data class PairedDevice(val id: String, val name: String, val platform: String, val added: Long, val lastSeen: Long)
+
 data class UiState(
     val status: String = "idle",
     val code: String = "",
@@ -15,14 +18,33 @@ data class UiState(
     val remote: String = "",
     val deviceName: String = "",
     val internet: Boolean = true,
+    /** "network" or "bluetooth". */
+    val transport: String = "network",
+    /** Adapter state in Bluetooth mode: on, off, unauthorized, unsupported, starting. */
+    val bluetooth: String = "",
+    val btSupported: Boolean = false,
+    val paired: List<PairedDevice> = emptyList(),
 ) {
     val connected get() = status == "connected"
     val searching get() = status == "searching"
     val idle get() = status == "idle"
+    val bluetoothMode get() = transport == "bluetooth"
 
     companion object {
         fun parse(o: JSONObject): UiState {
             val p = o.optJSONObject("peer")
+            val pairedJson = o.optJSONArray("paired")
+            val paired = (0 until (pairedJson?.length() ?: 0)).mapNotNull { i ->
+                pairedJson?.optJSONObject(i)?.let {
+                    PairedDevice(
+                        id = it.optString("id"),
+                        name = it.optString("name"),
+                        platform = it.optString("platform"),
+                        added = it.optLong("added"),
+                        lastSeen = it.optLong("lastSeen"),
+                    )
+                }
+            }
             return UiState(
                 status = o.optString("status", "idle"),
                 code = o.optString("code"),
@@ -34,6 +56,10 @@ data class UiState(
                 remote = o.optString("remote"),
                 deviceName = o.optString("deviceName"),
                 internet = o.optBoolean("internet", true),
+                transport = o.optString("transport", "network"),
+                bluetooth = o.optString("bluetooth"),
+                btSupported = o.optBoolean("btSupported"),
+                paired = paired,
             )
         }
     }

@@ -35,6 +35,7 @@ object Core : Platform {
     private lateinit var app: Context
     private lateinit var prefs: SharedPreferences
     private var engine: Engine? = null
+    private var ble: BleDriver? = null
     private val main = Handler(Looper.getMainLooper())
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -70,8 +71,11 @@ object Core : Platform {
         prefs = app.getSharedPreferences("fastshare", Context.MODE_PRIVATE)
         val name = prefs.getString("deviceName", null)?.takeIf { it.isNotBlank() } ?: defaultDeviceName()
         val internet = prefs.getBoolean("internet", true)
+        val transport = prefs.getString("transport", null)?.takeIf { it == "bluetooth" } ?: "network"
         try {
-            val e = Fastcore.newEngine(this, name, app.filesDir.absolutePath, internet)
+            val bt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && BtSupport.supported(app)) BleDriver(app) else null
+            ble = bt
+            val e = Fastcore.newEngine(this, bt, name, app.filesDir.absolutePath, internet, transport)
             engine = e
             _state.value = UiState.parse(JSONObject(e.stateJSON()))
         } catch (t: Throwable) {
@@ -161,6 +165,29 @@ object Core : Platform {
     fun setInternet(on: Boolean) {
         prefs.edit().putBoolean("internet", on).apply()
         io.launch { engine?.setInternet(on) }
+    }
+
+    /** Selects "network" or "bluetooth"; the choice is kept until changed. */
+    fun setTransport(t: String) {
+        prefs.edit().putString("transport", t).apply()
+        io.launch {
+            runCatching { engine?.setTransport(t) }.onFailure { message(it.message ?: "Hata") }
+        }
+    }
+
+    fun connectPaired() {
+        io.launch {
+            runCatching { engine?.connectPaired() }.onFailure { message(it.message ?: "Hata") }
+        }
+    }
+
+    fun forgetDevice(id: String) {
+        io.launch { engine?.forgetDevice(id) }
+    }
+
+    /** Re-checks Bluetooth permissions and the adapter state. */
+    fun refreshBluetooth() {
+        ble?.refresh()
     }
 
     fun clearHistory() {

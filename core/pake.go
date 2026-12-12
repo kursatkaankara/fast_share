@@ -18,6 +18,9 @@ const ProtocolVersion = 1
 // PeerInfo describes a device after authentication.
 type PeerInfo struct {
 	Instance string `json:"instance"`
+	// Device is the persistent id of the installation (used to recognise
+	// a paired device).
+	Device   string `json:"device,omitempty"`
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
 	Version  string `json:"version"`

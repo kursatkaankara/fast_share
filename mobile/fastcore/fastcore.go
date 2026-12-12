@@ -58,11 +58,17 @@ type sendJob struct {
 }
 
 // NewEngine creates the engine. dataDir is a private, writable directory.
-func NewEngine(p Platform, deviceName string, dataDir string, internet bool) (*Engine, error) {
+// bt is the Bluetooth driver of the app, or nil when the device cannot use
+// Bluetooth mode. transport is "network" or "bluetooth".
+func NewEngine(p Platform, bt Bluetooth, deviceName string, dataDir string, internet bool, transport string) (*Engine, error) {
 	if p == nil {
 		return nil, errors.New("platform is nil")
 	}
 	e := &Engine{p: p, queue: make(chan sendJob, 1000)}
+	var drv core.BluetoothDriver
+	if bt != nil {
+		drv = &btDriver{bt: bt}
+	}
 	n, err := core.NewNode(core.Options{
 		DeviceName: deviceName,
 		Platform:   "android",
@@ -70,6 +76,8 @@ func NewEngine(p Platform, deviceName string, dataDir string, internet bool) (*E
 		Sink:       &fdSink{p: p},
 		OnEvent:    e.onEvent,
 		Internet:   internet,
+		Transport:  transport,
+		Bluetooth:  drv,
 		DataDir:    dataDir,
 		Interfaces: e.interfaces,
 		Logf:       log.Printf,
@@ -126,6 +134,16 @@ func (e *Engine) SetDeviceName(name string) { e.node.SetDeviceName(name) }
 
 // SetInternet enables or disables Internet rendezvous.
 func (e *Engine) SetInternet(on bool) { e.node.SetInternet(on) }
+
+// SetTransport selects "network" (local network and Internet) or
+// "bluetooth". The current connection is ended.
+func (e *Engine) SetTransport(t string) error { return e.node.SetTransport(t) }
+
+// ConnectPaired looks for the paired devices over Bluetooth.
+func (e *Engine) ConnectPaired() error { return e.node.ConnectPaired() }
+
+// ForgetDevice removes a device paired over Bluetooth.
+func (e *Engine) ForgetDevice(id string) { e.node.ForgetDevice(id) }
 
 // CancelTransfer cancels a transfer by id.
 func (e *Engine) CancelTransfer(id string) { e.node.CancelTransfer(id) }

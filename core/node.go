@@ -1,7 +1,8 @@
 // Package core implements the FastShare engine that is shared by the desktop
 // program and the Android app: pairing with a short code, peer discovery on
 // the local network and over the Internet (via the BitTorrent DHT, without
-// any server of our own), authenticated encryption and file/text transfer.
+// any server of our own) or over Bluetooth, authenticated encryption and
+// file/text transfer.
 package core
 
 import (
@@ -43,7 +44,12 @@ type Options struct {
 	OnEvent func(Event)
 	// Internet enables rendezvous through the public BitTorrent DHT.
 	Internet bool
-	// DataDir is used to cache DHT nodes between runs (optional).
+	// Transport is TransportNetwork (default) or TransportBluetooth.
+	Transport string
+	// Bluetooth is the platform's Bluetooth LE layer (nil if there is none).
+	Bluetooth BluetoothDriver
+	// DataDir keeps the DHT node cache, the device id and the paired
+	// devices between runs (optional).
 	DataDir string
 	// LANPort overrides the discovery port (tests).
 	LANPort int
@@ -78,6 +84,15 @@ type Node struct {
 	deviceName string
 	internet   bool
 	closed     bool
+	transport  string
+	btState    string
+
+	identity string // persistent device id
+	paired   *pairedStore
+	bt       BluetoothDriver
+	btNotify chan struct{}
+	btQuit   chan struct{}
+	btDone   chan struct{}
 
 	tcpLn   net.Listener
 	tcpPort int
@@ -113,7 +128,10 @@ func NewNode(opts Options) (*Node, error) {
 		status:     StatusIdle,
 		deviceName: cleanDeviceName(opts.DeviceName),
 		internet:   opts.Internet,
+		transport:  TransportNetwork,
+		identity:   loadDeviceID(opts.DataDir),
 	}
+	n.paired = loadPaired(opts.DataDir, n.logf)
 	if n.deviceName == "" {
 		n.deviceName = "FastShare"
 	}
@@ -144,6 +162,26 @@ func NewNode(opts Options) (*Node, error) {
 			n.lan = l
 		} else {
 			n.logf("lan discovery: %v", err)
+		}
+	}
+
+	if opts.Bluetooth != nil {
+		n.bt = opts.Bluetooth
+		n.btNotify = make(chan struct{}, 1)
+		n.btQuit = make(chan struct{})
+		n.btDone = make(chan struct{})
+		go n.btLoop()
+	}
+	if opts.Transport == TransportBluetooth {
+		n.mu.Lock()
+		n.transport = TransportBluetooth
+		var s *search
+		if n.bt != nil {
+			s = n.btStartLocked()
+		}
+		n.mu.Unlock()
+		if s != nil {
+			go s.runBT()
 		}
 	}
 	return n, nil
@@ -262,6 +300,7 @@ func (n *Node) myInfo() PeerInfo {
 	defer n.mu.Unlock()
 	return PeerInfo{
 		Instance: n.instance,
+		Device:   n.identity,
 		Name:     n.deviceName,
 		Platform: n.opts.Platform,
 		Version:  n.opts.Version,
@@ -289,12 +328,18 @@ func (n *Node) Join(code string) error {
 	return n.startSearch(c, "join")
 }
 
-// Stop cancels the search or closes the connection.
+// Stop cancels the search or closes the connection. In Bluetooth mode the
+// node then waits for its paired devices without looking for them, so it
+// stays reachable but does not reconnect by itself.
 func (n *Node) Stop() {
 	n.mu.Lock()
 	s, sess := n.search, n.sess
 	n.search, n.sess = nil, nil
 	n.status, n.code, n.role, n.detail, n.reconnect = StatusIdle, "", "", "", false
+	var idle *search
+	if n.transport == TransportBluetooth && n.bt != nil && !n.closed {
+		idle = n.newBTSearchLocked("", true)
+	}
 	n.mu.Unlock()
 	if s != nil {
 		s.cancelExcept(nil)
@@ -302,12 +347,14 @@ func (n *Node) Stop() {
 	if sess != nil {
 		sess.closeLocal()
 	}
+	if idle != nil {
+		go idle.runBT()
+	}
 	n.emitState()
 }
 
 // Close stops everything and releases the sockets.
 func (n *Node) Close() {
-	n.Stop()
 	n.mu.Lock()
 	if n.closed {
 		n.mu.Unlock()
@@ -315,6 +362,14 @@ func (n *Node) Close() {
 	}
 	n.closed = true
 	n.mu.Unlock()
+	n.Stop()
+	if n.bt != nil {
+		close(n.btQuit)
+		select {
+		case <-n.btDone:
+		case <-time.After(3 * time.Second):
+		}
+	}
 	n.saveDHTCache()
 	if n.tcpLn != nil {
 		n.tcpLn.Close()
@@ -384,6 +439,19 @@ func (n *Node) State() StateInfo {
 		Reconnecting: n.reconnect,
 		DeviceName:   n.deviceName,
 		Internet:     n.internet,
+		Transport:    n.transport,
+		BTSupported:  n.bt != nil,
+		Paired:       n.paired.infos(),
+	}
+	if n.transport == TransportBluetooth {
+		switch {
+		case n.bt == nil:
+			st.Bluetooth = BTUnsupported
+		case n.btState == "":
+			st.Bluetooth = BTStarting
+		default:
+			st.Bluetooth = n.btState
+		}
 	}
 	if n.sess != nil {
 		p := n.sess.peerInfo()
@@ -444,6 +512,7 @@ func (n *Node) emitState() {
 	defer n.emitMu.Unlock()
 	st := n.State()
 	n.emit(Event{Type: "state", State: &st})
+	n.btKick()
 }
 
 func (n *Node) notice(level, msg string) {
@@ -452,7 +521,7 @@ func (n *Node) notice(level, msg string) {
 
 func (n *Node) setDetail(s *search, detail string) {
 	n.mu.Lock()
-	if n.search != s || n.detail == detail {
+	if n.search != s || s.passive || n.detail == detail {
 		n.mu.Unlock()
 		return
 	}
@@ -479,6 +548,10 @@ type search struct {
 	sameNet atomic.Bool
 	// wantSweep asks the LAN loop for a subnet sweep right away.
 	wantSweep atomic.Bool
+	// bt marks a Bluetooth search; passive ones only wait for paired
+	// devices (the node shows as idle).
+	bt, passive bool
+	bts         btTries
 
 	mu       sync.Mutex
 	inflight map[string]time.Time
@@ -491,11 +564,20 @@ func (n *Node) startSearch(code, role string) error {
 		n.mu.Unlock()
 		return errors.New("kapalı")
 	}
+	bt := n.transport == TransportBluetooth
+	if bt && n.bt == nil {
+		n.mu.Unlock()
+		return errBTUnsupported
+	}
 	old, oldSess := n.search, n.sess
 	n.search, n.sess = nil, nil
 	s := n.newSearchLocked(code)
+	s.bt = bt
 	n.status, n.code, n.role, n.reconnect = StatusSearching, code, role, false
 	n.detail = "Hazırlanıyor…"
+	if bt {
+		n.detail = n.btDetailLocked(s)
+	}
 	internet := n.internet
 	n.mu.Unlock()
 	if old != nil {
@@ -505,7 +587,11 @@ func (n *Node) startSearch(code, role string) error {
 		oldSess.closeLocal()
 	}
 	n.emitState()
-	go s.run(nil, internet)
+	if bt {
+		go s.runBT()
+	} else {
+		go s.run(nil, internet)
+	}
 	return nil
 }
 
@@ -618,11 +704,21 @@ func (s *search) cancelExcept(keep rawConn) {
 	}
 }
 
-// handleRaw authenticates a new connection and, if it wins the race, turns
-// it into the session. When several connections succeed at the same time
-// (both peers dial each other, LAN and Internet in parallel), the peer with
-// the larger instance id acts as arbiter and accepts exactly one of them.
+// handleRaw authenticates a new network connection with the pairing code
+// and, if it wins the race, turns it into the session.
 func (n *Node) handleRaw(s *search, raw rawConn) {
+	n.handleAuthed(s, raw, func() (PeerInfo, error) {
+		return authenticate(raw, s.keys.code, n.myInfo())
+	}, nil)
+}
+
+// handleAuthed authenticates a connection with auth and, if it wins the
+// race, turns it into the session. When several connections succeed at the
+// same time (both peers dial each other, LAN and Internet in parallel), the
+// peer with the larger instance id acts as arbiter and accepts exactly one
+// of them. chosen (optional) runs once both sides agreed on the connection,
+// before the session starts.
+func (n *Node) handleAuthed(s *search, raw rawConn, auth func() (PeerInfo, error), chosen func(PeerInfo)) {
 	if !s.track(raw) {
 		raw.Close()
 		return
@@ -635,11 +731,13 @@ func (n *Node) handleRaw(s *search, raw rawConn) {
 		return
 	}
 	n.setDetail(s, "Cihaz bulundu, şifreli doğrulama yapılıyor…")
-	peer, err := authenticate(raw, s.keys.code, n.myInfo())
+	peer, err := auth()
 	if err != nil {
 		n.logf("authenticate %s: %v", raw.remote(), err)
 		raw.Close()
-		if wrong := errors.Is(err, errWrongCode); wrong || errors.Is(err, errPakeUnconfirmed) {
+		// Only attempts at the pairing code count as guesses; a paired
+		// device authenticates with a long random secret.
+		if wrong := errors.Is(err, errWrongCode); s.code != "" && (wrong || errors.Is(err, errPakeUnconfirmed)) {
 			n.authFailed(s, wrong)
 		}
 		return
@@ -670,6 +768,13 @@ func (n *Node) handleRaw(s *search, raw rawConn) {
 			raw.Close()
 			return
 		}
+	}
+	if s.ctx.Err() != nil {
+		raw.Close()
+		return
+	}
+	if chosen != nil {
+		chosen(peer)
 	}
 	if !n.establish(s, raw, peer) {
 		raw.Close()
@@ -741,6 +846,10 @@ func (n *Node) onSessionEnd(sess *session, reason endReason, err error) {
 		return
 	}
 	n.sess = nil
+	if sess.search.bt {
+		n.btSessionEndLocked(reason, err)
+		return
+	}
 	if reason == endError && !n.closed {
 		// Connection lost: look for the peer again with the same code.
 		s := n.newSearchLocked(sess.search.code)
@@ -772,7 +881,7 @@ func (n *Node) acceptTCP() {
 		}
 		go func(c net.Conn) {
 			s := n.currentSearch()
-			if s == nil {
+			if s == nil || s.bt {
 				c.Close()
 				return
 			}
@@ -824,7 +933,7 @@ func (n *Node) acceptQUIC() {
 		}
 		go func(qc *quic.Conn) {
 			s := n.currentSearch()
-			if s == nil {
+			if s == nil || s.bt {
 				_ = qc.CloseWithError(1, "busy")
 				return
 			}

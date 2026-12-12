@@ -60,14 +60,18 @@ function renderState() {
   $('statusText').textContent = st.status === 'connected' ? 'Bağlı'
     : st.status === 'searching' ? (st.reconnecting ? 'Yeniden bağlanıyor' : 'Aranıyor') : 'Bağlı değil';
 
+  renderMode(st);
   $('viewIdle').classList.toggle('hidden', st.status !== 'idle');
   $('viewSearching').classList.toggle('hidden', st.status !== 'searching');
   $('viewConnected').classList.toggle('hidden', st.status !== 'connected');
 
   if (st.status === 'searching') {
     const host = st.role === 'host';
+    const paired = st.role === 'paired';
     $('hostBlock').classList.toggle('hidden', !host);
-    $('joinBlock').classList.toggle('hidden', host);
+    $('joinBlock').classList.toggle('hidden', host || paired);
+    $('pairedBlock').classList.toggle('hidden', !paired);
+    $('pairedNames').textContent = (st.paired || []).map((d) => d.name).join(' · ');
     $('bigCode').textContent = fmtCode(st.code);
     $('joinCode').textContent = fmtCode(st.code);
     $('searchDetail').textContent = st.detail || 'Aranıyor…';
@@ -76,11 +80,69 @@ function renderState() {
     $('peerName').textContent = st.peer.name;
     $('peerAvatar').textContent = st.peer.platform === 'android' ? '📱' : '💻';
     const via = $('peerVia');
-    via.textContent = st.via === 'lan' ? 'Yerel ağ' : 'İnternet · doğrudan';
-    via.className = 'badge' + (st.via === 'lan' ? '' : ' inet');
+    via.textContent = { lan: 'Yerel ağ', bluetooth: 'Bluetooth' }[st.via] || 'İnternet · doğrudan';
+    via.className = 'badge' + ({ lan: '', bluetooth: ' bt' }[st.via] ?? ' inet');
     $('peerPlatform').textContent = (platformLabel[st.peer.platform] || st.peer.platform || '') + (st.remote ? ' · ' + st.remote : '');
   }
   document.title = (state.unseen ? `(${state.unseen}) ` : '') + 'FastShare';
+}
+
+const btNotes = {
+  unsupported: 'Bluetooth bu cihazda kullanılamıyor. Bluetooth modu macOS 12 ve sonrası ile Android 10 ve sonrasında çalışır.',
+  starting: 'Bluetooth başlatılıyor… macOS izin isterse "İzin Ver"i seçin.',
+  off: 'Bluetooth kapalı. Bluetooth\'u açın; FastShare kendiliğinden devam eder.',
+  unauthorized: 'FastShare\'in Bluetooth izni yok: Sistem Ayarları → Gizlilik ve Güvenlik → Bluetooth bölümünde FastShare\'i açın, ardından FastShare\'i kapatıp yeniden açın.',
+};
+
+function fmtSeen(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return 'bugün ' + fmtTime(ms);
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+}
+
+function renderMode(st) {
+  const bt = st.transport === 'bluetooth';
+  for (const b of document.querySelectorAll('.seg-btn')) {
+    const on = b.dataset.mode === st.transport;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+  const unsupported = bt && st.bluetooth === 'unsupported';
+  $('btPanel').classList.toggle('hidden', !bt);
+  $('pairGrid').classList.toggle('hidden', unsupported);
+  $('pairedCard').classList.toggle('hidden', unsupported);
+  $('pairTitle').classList.toggle('hidden', unsupported);
+  $('hintNetwork').classList.toggle('hidden', bt);
+  $('hintBluetooth').classList.toggle('hidden', !bt || unsupported);
+  if (!bt) return;
+  const note = btNotes[st.bluetooth] || '';
+  $('btNote').textContent = note;
+  $('btNote').classList.toggle('hidden', !note);
+  const paired = st.paired || [];
+  $('pairedEmpty').classList.toggle('hidden', paired.length > 0);
+  $('btnConnectPaired').classList.toggle('hidden', paired.length === 0);
+  $('btnConnectPaired').disabled = st.bluetooth !== 'on';
+  $('pairTitle').textContent = paired.length ? 'Yeni cihaz eşleştir' : 'İlk eşleştirme';
+  const list = $('pairedList');
+  list.replaceChildren();
+  for (const d of paired) {
+    const li = el('li', 'paired-item');
+    const ic = el('div', 'paired-ic');
+    ic.textContent = d.platform === 'android' ? '📱' : '💻';
+    const body = el('div', 'body');
+    body.append(el('div', 'title', d.name || 'Cihaz'));
+    const seen = fmtSeen(d.lastSeen || d.added);
+    body.append(el('div', 'sub', (platformLabel[d.platform] || d.platform || '') + (seen ? ' · son bağlantı ' + seen : '')));
+    const rm = el('button', 'btn ghost small', 'Kaldır');
+    rm.onclick = () => {
+      if (!confirm(`"${d.name}" eşleşmesi kaldırılsın mı? Tekrar bağlanmak için yeniden kodla eşleştirmeniz gerekir.`)) return;
+      api('/api/forget', { id: d.id }).catch((e) => toast(e.message, 'error'));
+    };
+    li.append(ic, body, rm);
+    list.append(li);
+  }
 }
 
 function renderItems() {
@@ -257,6 +319,21 @@ function showOverlay(title, text) {
   $('overlayText').textContent = text;
   $('overlay').classList.remove('hidden');
 }
+
+// ---------- connection method ----------
+for (const b of document.querySelectorAll('.seg-btn')) {
+  b.onclick = () => {
+    const mode = b.dataset.mode;
+    if (!state.st || state.st.transport === mode) return;
+    api('/api/transport', { transport: mode })
+      .then((r) => {
+        if (r.settings) state.settings = r.settings;
+        toast(mode === 'bluetooth' ? 'Bluetooth modu seçildi' : 'Wi-Fi / İnternet modu seçildi');
+      })
+      .catch((e) => toast(e.message, 'error'));
+  };
+}
+$('btnConnectPaired').onclick = () => api('/api/connect-paired').catch((e) => toast(e.message, 'error'));
 
 // ---------- pairing ----------
 $('btnGenerate').onclick = () => api('/api/generate').catch((e) => toast(e.message, 'error'));

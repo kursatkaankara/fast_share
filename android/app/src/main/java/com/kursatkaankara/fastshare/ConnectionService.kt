@@ -172,6 +172,7 @@ object Notifier {
         val title = when {
             s.connected -> "Bağlı: ${s.peer?.name ?: ""}"
             s.reconnecting -> "Yeniden bağlanıyor…"
+            s.role == "paired" -> "Eşleşmiş cihaz aranıyor"
             else -> "Kod ${formatCode(s.code)} ile aranıyor"
         }
         val b = NotificationCompat.Builder(ctx, CH_SERVICE)

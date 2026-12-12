@@ -33,6 +33,7 @@ Tüm sürümler: [Releases](https://github.com/kursatkaankara/fast_share/release
 - **Taşınabilir:** Tek dosya, kurulum yok, ek kütüphane yok. Ayarlar USB'de (`FastShare-Data`) durur.
 - **Android:** "Paylaş" menüsünden doğrudan FastShare'e gönderme, arka planda süren aktarımlar, bildirimler.
 - **Koptuğunda yeniden bağlanır:** Wi-Fi değişse ya da bağlantı kopsa aynı kodla kendiliğinden yeniden bağlanır.
+- **Bluetooth modu (internetsiz):** İnternet ya da Wi-Fi olmadan, yakındaki cihazla Bluetooth üzerinden aktarım. Cihazlar bir kez kodla eşleştirilir; sonraki bağlantılarda kod gerekmez. macOS 12+ ve Android 10+ cihazlarda çalışır.
 
 ## Kullanım
 
@@ -57,13 +58,29 @@ Tüm sürümler: [Releases](https://github.com/kursatkaankara/fast_share/release
 
 Gelen dosyalar varsayılan olarak bilgisayarın `İndirilenler/FastShare` klasörüne kaydedilir. Ayarlar'dan USB'deki `Alinanlar` klasörünü ya da başka bir klasörü seçebilirsiniz.
 
-### Telefonda (Android 7.0+)
+### Telefonda (Android 7.0+, Bluetooth modu için 10+)
 
 1. [FastShare.apk](https://github.com/kursatkaankara/fast_share/releases/latest/download/FastShare.apk) dosyasını telefonda indirip açın (gerekirse "bilinmeyen kaynaklardan yüklemeye" izin verin).
 2. **Kod oluştur** ya da kodu girip **Bağlan**.
 3. Bağlanınca metin kutusuna yazın / yapıştırın ve **Gönder**'e basın ya da **Dosya seç ve gönder** ile dosya gönderin. Başka uygulamalardaki **Paylaş → FastShare** da çalışır.
 
 Gelen dosyalar telefonda `İndirilenler/FastShare` klasörüne kaydedilir.
+
+### Bluetooth modu (internet ve Wi-Fi olmadan)
+
+Ana ekrandaki **Wi-Fi / İnternet | Bluetooth** seçicisiyle bağlantı yöntemini seçin. Seçim hatırlanır ve siz değiştirene kadar o yöntem kullanılır; iki yöntem aynı anda kullanılmaz.
+
+1. İki cihazda da **Bluetooth**'u seçin (Bluetooth açık olmalı; ilk seferde Bluetooth / "Yakındaki cihazlar" izni istenir).
+2. **İlk eşleştirme**, bir kez: bir cihazda **Kod oluştur**, diğerinde kodu girip **Bağlan**. Cihazlar birbirini **Eşleşmiş cihazlar** listesine kaydeder.
+3. Sonraki seferlerde kod gerekmez: program açıldığında eşleşmiş cihaz kendiliğinden aranır (3 dakika). Bulunamazsa **Bağlan**'a dokunun. Bağlantı koparsa yeniden kendisi bağlanır.
+4. Bir eşleşmeyi listeden **Kaldır** ile silebilirsiniz.
+
+Notlar:
+- Desteklenen cihazlar: **macOS 12 ve sonrası**, **Android 10 ve sonrası** (Bluetooth LE). Windows ve Linux sürümlerinde Bluetooth modu yoktur.
+- Bluetooth, Wi-Fi'den çok daha yavaştır (hız cihaza göre değişir, genellikle saniyede birkaç yüz KB'ı geçmez). Metin ve küçük dosyalar için uygundur; büyük dosyalar için Wi-Fi modunu kullanın.
+- Cihazlar birkaç metre içinde olmalıdır. Diğer cihazda FastShare açık ve Bluetooth modu seçili olmalıdır.
+- Android 10 ve 11'de Bluetooth ile cihaz bulmak için konum izni ve **Konum** açık olmalıdır (Android'in kuralı; FastShare konum bilgisi kullanmaz).
+- Bağlantı Wi-Fi modundakiyle aynı şekilde uçtan uca şifrelidir; işletim sisteminin Bluetooth ayarlarından ayrıca eşleştirme yapmanız gerekmez.
 
 ## Nasıl çalışır?
 
@@ -88,6 +105,7 @@ Gelen dosyalar telefonda `İndirilenler/FastShare` klasörüne kaydedilir.
 
 - **Buluşma:** Kod, Argon2id ile türetilen iki değere dönüşür. Aynı ağdaki cihazlar yerel ağ etiketiyle UDP yayını yaparak birbirini bulur. Farklı ağlardaki cihazlar türetilen bilgi özetini milyonlarca düğümden oluşan herkese açık BitTorrent DHT ağında ilan eder ve sorgular; böylece hiçbir özel sunucu olmadan birbirlerinin IP:port bilgisine ulaşırlar. DHT'ye yalnızca bu özet ve adres yazılır; kod, dosya ya da metin asla yazılmaz.
 - **Bağlantı:** Yerel ağda TCP + TLS 1.3, internette QUIC kullanılır. QUIC, DHT ile aynı UDP soketini paylaşır ve iki taraf aynı anda birbirine paket göndererek NAT'ları delmeye çalışır.
+- **Bluetooth:** Cihazlar Bluetooth LE ile kendi GATT hizmetlerini yayınlar ve birbirini bulur; veri, şifresiz bir L2CAP kanalı üzerinde yine TLS 1.3 + CPace ile korunur. İlk eşleşmede (kodla) iki tarafın paylaştığı 256 bitlik bir sır türetilir ve iki cihazda saklanır; sonraki bağlantılar bu sırla PAKE yapar. Yayınlanan bilgiler bu sırdan türetilen kısa etiketlerdir; cihaz adı ya da sır yayınlanmaz.
 - **Doğrulama:** TLS sertifikaları her açılışta rastgele üretilir; asıl kimlik doğrulama, eşleşme koduyla yapılan CPace PAKE'dir ve TLS oturumuna bağlanır (araya girme saldırısı yapılamaz). Kodu bilmeyen bağlanamaz ve PAKE sayesinde bağlantı trafiği dinlenerek kod çıkarılamaz. DHT'de görünen özet yavaş Argon2id ile türetildiği için koddan geriye tahmin denemeleri pahalıdır; asıl koruma, kodun yalnızca eşleşme anında kullanılması ve ilk doğrulanan bağlantının kabul edilmesidir.
 
 ## Güvenlik notları ve sınırlar
@@ -100,10 +118,12 @@ Gelen dosyalar telefonda `İndirilenler/FastShare` klasörüne kaydedilir.
 - **Aynı ağdaki cihazlar:** Doğrudan yerel ağ üzerinden bağlanır; internet adresi üzerinden bağlanmak çoğu modemde mümkün değildir (NAT hairpinning). Yerel ağ yayınlarını filtreleyen Wi-Fi ağlarında FastShare alt ağdaki adresleri tek tek de dener; misafir ağları gibi cihazları birbirinden yalıtan ağlarda ise bağlantı kurulamaz.
 - **Linux:** USB bellekler çoğunlukla çalıştırma izni olmadan bağlanır; `FastShare-Linux.sh` bu durumda programı geçici bir klasöre kopyalayıp oradan başlatır.
 - Masaüstü arayüzü yalnızca `127.0.0.1` üzerinde, rastgele erişim anahtarıyla çalışır; ağdaki diğer cihazlar arayüze erişemez.
+- **Bluetooth eşleşmeleri:** Eşleşme sırları `FastShare-Data/paired-devices.json` dosyasında (Android'de uygulamanın özel klasöründe) saklanır. USB belleği kaybederseniz diğer cihazdaki eşleşmeyi **Kaldır** ile silin.
+- **macOS Bluetooth izni:** Bluetooth modu ilk seçildiğinde macOS Bluetooth izni sorar; izin verin. Sonradan açmak için: *Sistem Ayarları → Gizlilik ve Güvenlik → Bluetooth → FastShare*, ardından programı yeniden başlatın.
 
 ## Geliştirme
 
-Gereksinimler: Go (sürüm `go.mod`'da), Android için JDK 17 + Android SDK/NDK.
+Gereksinimler: Go (sürüm `go.mod`'da), Android için JDK 17 + Android SDK/NDK. macOS'ta Bluetooth sürücüsü cgo ile (Xcode komut satırı araçları) derlenir; `CGO_ENABLED=0` ile derlenen macOS sürümünde Bluetooth modu olmaz.
 
 ```bash
 go test ./...                 # çekirdek, DHT ve uçtan uca testler
@@ -129,6 +149,7 @@ Yeni sürüm yayınlamak: `VERSION` dosyasındaki sürümü artırıp (ör. `1.0
 | `core/` | Ortak aktarım motoru: eşleşme, yerel ağ keşfi, PAKE, TLS/QUIC, oturum ve dosya protokolü |
 | `dht/` | Sunucusuz buluşma için küçük BitTorrent Mainline DHT istemcisi |
 | `desktop/` | Taşınabilir masaüstü programı ve gömülü web arayüzü |
+| `desktop/ble/` | macOS CoreBluetooth sürücüsü (Bluetooth modu) |
 | `mobile/fastcore/` | Android için gomobile köprüsü |
 | `android/` | Android uygulaması (Kotlin, Jetpack Compose) |
 | `packaging/` | Simgeler, macOS/Linux paketleme, Windows kaynakları, USB kılavuzu |

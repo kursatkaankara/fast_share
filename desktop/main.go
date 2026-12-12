@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kursatkaankara/fast_share/core"
+	"github.com/kursatkaankara/fast_share/desktop/ble"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -70,6 +71,8 @@ func main() {
 		Sink:       &core.DirSink{Dir: cfg.receiveDir},
 		OnEvent:    a.onEvent,
 		Internet:   settings.Internet,
+		Transport:  settings.Transport,
+		Bluetooth:  ble.New(),
 		DataDir:    cfg.dataDir(),
 		Logf:       logf,
 	})

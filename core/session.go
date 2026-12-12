@@ -633,7 +633,11 @@ func (s *session) sendFile(ctx context.Context, name, rel string, size int64, r 
 		_ = s.writeJSON(frFileStop, stopMsg{Tid: tid, Side: "sender"})
 	}
 
-	buf := make([]byte, frameHeader+4+chunkSize)
+	chunk := chunkSize
+	if s.raw.via() == "bluetooth" {
+		chunk = btChunkSize
+	}
+	buf := make([]byte, frameHeader+4+chunk)
 	buf[0] = frFileData
 	binary.BigEndian.PutUint32(buf[frameHeader:], tid)
 	var rt rate
